@@ -297,3 +297,4 @@ email.txt
 rsids.txt
 key.txt
 workspace/**
+**/output/**
