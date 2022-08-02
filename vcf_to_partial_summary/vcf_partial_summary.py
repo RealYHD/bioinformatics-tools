@@ -296,7 +296,8 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     "ref": ref,
                     "alt": alt,
                     "chrom": record.INFO["Hg38_Chr"],
-                    "location": record.INFO["SNP_LOC"]
+                    "location": record.INFO["SNP_LOC"],
+                    "consequences": record.INFO["CSQ"]
                 }
 
             for c in record.calls:
@@ -554,7 +555,7 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
         summary_dict = json.load(json_data)
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
-        header = ["Gene/SNP", "Location", "Position in Gene",
+        header = ["Gene/SNP", "Location", "Consequence",
                   "Experimental Freq.", "Control Freq", "P-val"]
         csv_writer.writerow(header)
         error_state = None
@@ -591,7 +592,9 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
             gt_row_keys = list(gt_rows_dict.keys())
             for i in range(len(gt_row_keys)):
                 row = gt_rows_dict[gt_row_keys[i]]
-                if (i == len(gt_row_keys) - 1):
+                if (i == 1):
+                    row[2] = rsid_dict["consequences"]
+                elif (i == len(gt_row_keys) - 1):
                     row[5] = rsid_dict["gt_pval"]
                 csv_writer.writerow(row)
 
