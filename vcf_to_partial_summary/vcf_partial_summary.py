@@ -529,6 +529,8 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
 
 
 def convert_to_csv(summary_dict_loc: str, csv_out: str):
+    print("Converting \"{0}\" to CSV formatted summary.".format(
+        summary_dict_loc))
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
@@ -598,7 +600,7 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
 
             allele_order_dict = {}
             for inc_allele in allele_rows_dict.keys():
-                count = re.search("(\d+) \(\d+\.?\d+%\)",
+                count = re.search("(\d+) \(\d+\.?\d*%\)",
                                   allele_rows_dict[inc_allele][3]).group(1)
                 count = int(count)
                 allele_order_dict[inc_allele] = count
