@@ -4,6 +4,7 @@ from genericpath import isdir, isfile
 import json
 from logging import error
 import math
+from time import sleep
 from Bio import Entrez
 import os
 import requests
@@ -233,6 +234,7 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
                         "3_prime_UTR_variant",
                         "5_prime_UTR_variant",
                         "coding_sequence_variant",
+                        "2KB_upstream_variant",
                         "non_coding_transcript_variant",
                         "intron_variant",
                         "genic_upstream_transcript_variant",
@@ -296,6 +298,7 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     "chrom": record.INFO["Hg38_Chr"],
                     "location": record.INFO["SNP_LOC"]
                 }
+
             for c in record.calls:
                 gt = list(c.gt_bases)
                 if gene_pos[0] == "c":
@@ -306,6 +309,16 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                 if not gt_key in summary_dict[rsid]["genotypes"]:
                     summary_dict[rsid]["genotypes"][gt_key] = 0
                 summary_dict[rsid]["genotypes"][gt_key] += 1
+
+    patient_count = len(os.listdir(vcf_input_dir))
+    for rsid in summary_dict.keys():
+        rsid_dict = summary_dict[rsid]
+        total_mut = 0
+        for gt in rsid_dict["genotypes"].keys():
+            total_mut += rsid_dict["genotypes"][gt]
+        rsid_dict["genotypes"][rsid_dict["ref"] + "|" +
+                               rsid_dict["ref"]] = patient_count - total_mut
+
         vcf_reader.close()
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
@@ -348,13 +361,15 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
         resp_json = None
         for i in range(3):
             if not resp_json is None:
+                print("Data retrieved successfully.")
                 break
             try:
                 response = requests.get(var_url.format(rsID="rs" + rsid))
                 resp_json = response.json()
             except:
                 print(
-                    "Failed to retrieve valid population genotype data for {0}. Retrying...".format(rsid))
+                    "Failed to retrieve valid population genotype data for {0}. Waiting 2 seconds and retrying...".format(rsid))
+                sleep(2)
         if (resp_json) is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
@@ -420,7 +435,8 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
                 response = response.json()
             except:
                 print(
-                    "Failed to retrieve valid MAF data for {0}. Retrying...".format(rsid))
+                    "Failed to retrieve valid population genotype data for {0}. Waiting 2 seconds and retrying...".format(rsid))
+                sleep(2)
         if response is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
@@ -561,12 +577,19 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
                 error_state = None
                 continue
 
-            gts = list(rsid_dict["genotypes"].keys())
-            for i in range(len(gts)):
-                gt = gts[i]
-                row = [gt, "", "", "{0} ({1}%)".format(rsid_dict["genotypes"][gt], round((rsid_dict["genotypes"][gt]*100/total_gt), 2)), "{0} ({1}%)".format(rsid_dict["control_genotypes"]
-                                                                                                                                                             [gt] if gt in rsid_dict["control_genotypes"] else 0, round((rsid_dict["control_genotypes"][gt]*100/total_ctrl_gt), 2)) if gt in rsid_dict["control_genotypes"] else 0, ""]
-                if i == len(gts) - 1:
+            gt_rows_dict = {}
+            for gt in rsid_dict["genotypes"].keys():
+                gt_rows_dict[gt] = [gt, "", "", "{0} ({1}%)".format(rsid_dict["genotypes"][gt], round(
+                    (rsid_dict["genotypes"][gt]*100/total_gt), 2)), "", ""]
+            for c_gt in rsid_dict["control_genotypes"]:
+                if not c_gt in gt_rows_dict:
+                    gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
+                gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(rsid_dict["control_genotypes"][c_gt], round(
+                    (rsid_dict["control_genotypes"][c_gt]*100/total_ctrl_gt), 2))
+            gt_row_keys = list(gt_rows_dict.keys())
+            for i in range(len(gt_row_keys)):
+                row = gt_rows_dict[gt_row_keys[i]]
+                if (i == len(gt_row_keys) - 1):
                     row[5] = rsid_dict["gt_pval"]
                 csv_writer.writerow(row)
 
@@ -629,9 +652,9 @@ if __name__ == "__main__":
             chrom_fetch_out = fetch_chromosomes(
                 pos_out, "./intermediate", "yh.deng@mail.utoronto.ca")
             fetch_rsid_out = fetch_rsid_and_consequence(
-                chrom_fetch_out, "./intermediate", "yh.deng@mail.utoronto.ca")
+                chrom_fetch_out, "./output", "yh.deng@mail.utoronto.ca")
         summary_dict_loc = "./summary_dictionary.json"
-        generate_summary_count_dict("./intermediate", summary_dict_loc)
+        generate_summary_count_dict("./output", summary_dict_loc)
         calc_allele_counts(summary_dict_loc, summary_dict_loc)
         fetch_1kgenome_counts(
             summary_dict_loc, summary_dict_loc, "1000GENOMES:phase_3:GBR")
