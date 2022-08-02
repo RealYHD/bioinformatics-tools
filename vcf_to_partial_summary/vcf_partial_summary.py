@@ -368,8 +368,8 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
                 resp_json = response.json()
             except:
                 print(
-                    "Failed to retrieve valid population genotype data for {0}. Waiting 2 seconds and retrying...".format(rsid))
-                sleep(2)
+                    "Failed to retrieve valid population genotype data for {0}. Waiting 5 seconds and retrying...".format(rsid))
+                sleep(5)
         if (resp_json) is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
@@ -435,8 +435,8 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
                 response = response.json()
             except:
                 print(
-                    "Failed to retrieve valid population genotype data for {0}. Waiting 2 seconds and retrying...".format(rsid))
-                sleep(2)
+                    "Failed to retrieve valid population genotype data for {0}. Waiting 5 seconds and retrying...".format(rsid))
+                sleep(5)
         if response is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
