@@ -361,10 +361,11 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
         resp_json = None
         for i in range(3):
             if not resp_json is None:
-                print("Data retrieved successfully.")
+                print("Data fetched successfully.")
                 break
+            response = requests.get(
+                var_url.format(rsID="rs" + rsid), timeout=30)
             try:
-                response = requests.get(var_url.format(rsID="rs" + rsid))
                 resp_json = response.json()
             except:
                 print(
@@ -426,23 +427,24 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
         }
         rsid_dict["control_alleles"] = control_alleles_dict
         print("Getting MAF for {0}...".format(rsid))
-        response = None
+        response_json = None
         for i in range(3):
-            if not response is None:
+            if not response_json is None:
+                print("Data fetched successfully.")
                 break
+            response = requests.get(req_url.format(rsID=rsid), timeout=30)
             try:
-                response = requests.get(req_url.format(rsID=rsid))
-                response = response.json()
+                response_json = response.json()
             except:
                 print(
                     "Failed to retrieve valid population genotype data for {0}. Waiting 5 seconds and retrying...".format(rsid))
                 sleep(5)
-        if response is None:
+        if response_json is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
-        if ("populations" in response):
+        if ("populations" in response_json):
             found_matching_pop = False
-            for pop in response["populations"]:
+            for pop in response_json["populations"]:
                 if re.match(population_identifier_regex, pop["population"]):
                     found_matching_pop = True
                     control_alleles_dict[pop["allele"].upper()
