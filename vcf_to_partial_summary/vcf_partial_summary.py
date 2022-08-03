@@ -67,7 +67,7 @@ def prioritize_high_coverage(vcf_file_path: str, output_dir: str, high: 30, low:
     lowCoverageRecords = []
     for record in vcf_reader:
         coverage = sum(c.data.get('DP', 0) for c in record.calls)
-        if coverage < high:
+        if coverage >= high:
             highCoverageCount += 1
             vcf_writer.write_record(record)
         elif coverage >= low:
@@ -273,8 +273,13 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
     summary_dict = {}
     print("Generating summary JSON for all files in \"{0}\".".format(
         os.path.basename(vcf_input_dir)))
+    if os.path.isfile(summary_dict_out):
+        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        return
 
     for input_file in os.listdir(vcf_input_dir):
+        if (os.path.splitext(input_file)[1] != ".vcf"):
+            continue
         vcf_file_path = os.path.join(vcf_input_dir, input_file)
         vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
 
@@ -328,6 +333,9 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
 def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
     print("Calculating experimental allele frequencies for \"{0}\".".format(
         os.path.basename(summary_dict_loc)))
+    if os.path.isfile(summary_dict_out):
+        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        return
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
@@ -349,10 +357,14 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
 def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str):
     print("Fetching 1K Genome population genetics for summary dictionary at \"{0}\".".format(
         os.path.basename(summary_dict_loc)))
+    if os.path.isfile(summary_dict_out):
+        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        return
+
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
-    var_url = r"https://rest.ensembl.org/variation/human/{rsID}?population_genotypes=1;content-type=application/json"
+    var_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?content-type=application/json;population_genotypes=1"
     for rsid in summary_dict.keys():
         control_gt_dict = {}
         summary_dict[rsid]["control_genotypes"] = control_gt_dict
@@ -364,9 +376,9 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
             if not resp_json is None:
                 print("Data fetched successfully.")
                 break
-            response = requests.get(
-                var_url.format(rsID="rs" + rsid), timeout=30)
             try:
+                response = requests.get(
+                    var_url.format(rsID=rsid), timeout=30)
                 resp_json = response.json()
             except:
                 print(
@@ -396,18 +408,23 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
                             "Skipping non-diploid data on {0} on genotype of {1}".format(rsid, gt))
             if not pop_found:
                 print(
-                    "NOTICE: Could not find GBR population data for {0}.".format(rsid))
-                control_gt_dict["Error"] = "No population satisfying regex {0} found.".format(
-                    population_identifier_regex)
+                    "NOTICE: Could not find population satisfying regex {1} data for {0}.".format(rsid, population_identifier_regex))
+                control_gt_dict["Error"] = "No population satisfying regex {0} found ({1}, at {2}).".format(
+                    population_identifier_regex, summary_dict[rsid]["chrom"], summary_dict[rsid]["location"])
         else:
             print(
                 "NOTICE: Could not find any population data for {0}.".format(rsid))
-            control_gt_dict["Error"] = "No population data found."
+            control_gt_dict["Error"] = "No population data found for {0} ({1}, at {2}).".format(
+                rsid, summary_dict[rsid]["chrom"], summary_dict[rsid]["location"])
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
 
 def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str):
+    print("Fetching 1k Genome alleles.")
+    if os.path.isfile(summary_dict_out):
+        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        return
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
@@ -433,8 +450,8 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
             if not response_json is None:
                 print("Data fetched successfully.")
                 break
-            response = requests.get(req_url.format(rsID=rsid), timeout=30)
             try:
+                response = requests.get(req_url.format(rsID=rsid), timeout=30)
                 response_json = response.json()
             except:
                 print(
@@ -469,80 +486,84 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
             if not found_matching_pop:
                 print(
                     "NOTICE: No matching population data for {0} with regex {1}.".format(rsid, population_identifier_regex))
-                control_alleles_dict["minor"]["allele"] = "No matching population."
-                control_alleles_dict["minor"]["count"] = "No matching population."
-                control_alleles_dict["minor"]["freq"] = "No matching population."
-                control_alleles_dict["major"]["allele"] = "No matching population."
-                control_alleles_dict["major"]["count"] = "No matching population."
-                control_alleles_dict["major"]["freq"] = "No matching population."
+                control_alleles_dict["minor"]["Error"] = "No matching population."
+                control_alleles_dict["major"]["Error"] = "No matching population."
         else:
             print("NOTICE: No population data for {0} with regex {1}.".format(
                 rsid, population_identifier_regex))
-            control_alleles_dict["minor"]["allele"] = "No population data."
-            control_alleles_dict["minor"]["count"] = "No population data."
-            control_alleles_dict["minor"]["freq"] = "No population data."
-            control_alleles_dict["major"]["allele"] = "No population data."
-            control_alleles_dict["major"]["count"] = "No population data."
-            control_alleles_dict["major"]["freq"] = "No population data."
+            control_alleles_dict["minor"]["Error"] = "No population data."
+            control_alleles_dict["major"]["Error"] = "No population data."
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
 
 def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
     print("Beginning significance testing...")
+    if os.path.isfile(summary_dict_out):
+        print("Skipping fisher's exact test as \"{0}\" exists already.".format(
+            summary_dict_out))
+        return
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
 
     for rsid in summary_dict.keys():
         rsid_dict = summary_dict[rsid]
-        print("Calculating P-value of {0}.".format(rsid))
-        columns = ["A|A", "A|T", "A|C", "A|G",
-                   "T|T", "C|T", "G|T", "C|C", "C|G", "G|G"]
-        cont_table = np.array([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0]])
-        allele_ind = 0
-        for gt in columns:
-            if gt in rsid_dict["control_genotypes"] or gt in rsid_dict["genotypes"]:
-                cont_table[0, allele_ind] = rsid_dict["genotypes"][gt] if gt in rsid_dict["genotypes"] else 0
-                cont_table[1, allele_ind] = rsid_dict["control_genotypes"][gt] if gt in rsid_dict["control_genotypes"] else 0
-                allele_ind += 1
-        cont_table = np.delete(cont_table, np.argwhere(
-            np.all(cont_table[..., :] == 0, axis=0)), axis=1)
-        nrows, ncols = cont_table.shape
-        if (ncols == 2):
-            if (nrows != 2):
-                error("Rows not equal to 2 (is {0}).".format(ncols))
-                print(cont_table)
-                exit(1)
-            oddsr, p = fisher_exact(cont_table)
-            rsid_dict["gt_pval"] = p
+        if not "Error" in rsid_dict["control_genotypes"]:
+            print("Calculating P-value of {0}.".format(rsid))
+            columns = ["A|A", "A|T", "A|C", "A|G",
+                       "T|T", "C|T", "G|T", "C|C", "C|G", "G|G"]
+            cont_table = np.array([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0]])
+            allele_ind = 0
+            for gt in columns:
+                if gt in rsid_dict["control_genotypes"] or gt in rsid_dict["genotypes"]:
+                    cont_table[0, allele_ind] = rsid_dict["genotypes"][gt] if gt in rsid_dict["genotypes"] else 0
+                    cont_table[1, allele_ind] = rsid_dict["control_genotypes"][gt] if gt in rsid_dict["control_genotypes"] else 0
+                    allele_ind += 1
+            cont_table = np.delete(cont_table, np.argwhere(
+                np.all(cont_table[..., :] == 0, axis=0)), axis=1)
+            nrows, ncols = cont_table.shape
+            if (ncols == 2):
+                if (nrows != 2):
+                    error("Rows not equal to 2 (is {0}).".format(ncols))
+                    print(cont_table)
+                    exit(1)
+                oddsr, p = fisher_exact(cont_table)
+                rsid_dict["gt_pval"] = p
+            else:
+                print(
+                    "NOTICE: {0} genotypes do not have a 2x2 contingency table.".format(rsid))
+                rsid_dict["gt_pval"] = "Not 2x2."
         else:
-            print(
-                "NOTICE: {0} genotypes do not have a 2x2 contingency table.".format(rsid))
-            rsid_dict["gt_pval"] = "Not 2x2."
-        columns = ["A", "C", "G", "T"]
-        cont_table = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
-        allele_ind = 0
-        for allele in columns:
-            if allele in rsid_dict["control_alleles"] or allele in rsid_dict["alleles"]:
-                cont_table[0, allele_ind] = rsid_dict["alleles"][allele] if allele in rsid_dict["alleles"] else 0
-                cont_table[1, allele_ind] = rsid_dict["control_alleles"][allele] if allele in rsid_dict["control_alleles"] else 0
-                allele_ind += 1
-        cont_table = np.delete(cont_table, np.argwhere(
-            np.all(cont_table[..., :] == 0, axis=0)), axis=1)
-        nrows, ncols = cont_table.shape
-        if (ncols == 2):
-            if (nrows != 2):
-                error("Rows not equal to 2 (is {0}).".format(ncols))
-                print(cont_table)
-                exit(1)
-            oddsr, p = fisher_exact(cont_table)
-            rsid_dict["allele_pval"] = p
+            print("NOTICE: Missing control genotype data. Skipping.")
+            rsid_dict["gt_pval"] = "Missing control genotype data."
+        if not "Error" in rsid_dict["control_alleles"]["major"]:
+            columns = ["A", "C", "G", "T"]
+            cont_table = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
+            allele_ind = 0
+            for allele in columns:
+                if allele in rsid_dict["control_alleles"] or allele in rsid_dict["alleles"]:
+                    cont_table[0, allele_ind] = rsid_dict["alleles"][allele] if allele in rsid_dict["alleles"] else 0
+                    cont_table[1, allele_ind] = rsid_dict["control_alleles"][allele] if allele in rsid_dict["control_alleles"] else 0
+                    allele_ind += 1
+            cont_table = np.delete(cont_table, np.argwhere(
+                np.all(cont_table[..., :] == 0, axis=0)), axis=1)
+            nrows, ncols = cont_table.shape
+            if (ncols == 2):
+                if (nrows != 2):
+                    error("Rows not equal to 2 (is {0}).".format(ncols))
+                    print(cont_table)
+                    exit(1)
+                oddsr, p = fisher_exact(cont_table)
+                rsid_dict["allele_pval"] = p
+            else:
+                print(
+                    "NOTICE: {0} alleles do not have a 2x2 contingency table.".format(rsid))
+                rsid_dict["allele_pval"] = "Not 2x2."
         else:
-            print(
-                "NOTICE: {0} alleles do not have a 2x2 contingency table.".format(rsid))
-            rsid_dict["allele_pval"] = "Not 2x2."
+            print("NOTICE: Missing control allele data. Skipping.")
+            rsid_dict["allele_pval"] = "Missing control allele data."
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
@@ -556,11 +577,17 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
         header = ["Gene/SNP", "Location", "Consequence",
-                  "Experimental Freq.", "Control Freq", "P-val"]
+                  "Experimental Freq.", "Control Freq.", "P-val"]
         csv_writer.writerow(header)
-        error_state = None
         for rsid in summary_dict.keys():
             rsid_dict = summary_dict[rsid]
+            if rsid == "UNDEFINED":
+                continue
+            if "Error" in rsid_dict["control_genotypes"].keys():
+                print("NOTICE: skipping {0} due to control group data error. Check data for Chr{1} at position {2}.".format(
+                    rsid, rsid_dict["chrom"], rsid_dict["location"]))
+                continue
+            print("Building summary section for {0}.".format(rsid))
             csv_writer.writerow(["rs{0}".format(rsid), "Chr{0}:{1}".format(
                 rsid_dict["chrom"], rsid_dict["location"]), "", "", "", ""])
 
@@ -570,20 +597,12 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
 
             total_ctrl_gt = 0
             for control_gt in rsid_dict["control_genotypes"].keys():
-                if (control_gt == "Error"):
-                    error_state = "Control genotype lacking data."
-                    break
                 total_ctrl_gt += rsid_dict["control_genotypes"][control_gt]
-
-            if error_state:
-                csv_writer.writerow([error_state, "", "", "", "", ""])
-                error_state = None
-                continue
 
             gt_rows_dict = {}
             for gt in rsid_dict["genotypes"].keys():
                 gt_rows_dict[gt] = [gt, "", "", "{0} ({1}%)".format(rsid_dict["genotypes"][gt], round(
-                    (rsid_dict["genotypes"][gt]*100/total_gt), 2)), "", ""]
+                    (rsid_dict["genotypes"][gt]*100/total_gt), 2)), "0 (0%)", ""]
             for c_gt in rsid_dict["control_genotypes"]:
                 if not c_gt in gt_rows_dict:
                     gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
@@ -592,8 +611,9 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
             gt_row_keys = list(gt_rows_dict.keys())
             for i in range(len(gt_row_keys)):
                 row = gt_rows_dict[gt_row_keys[i]]
-                if (i == 1):
-                    row[2] = rsid_dict["consequences"]
+                if (i == 0):
+                    row[2] = rsid_dict["consequences"].split(
+                        ", ")[0].replace("_", " ")
                 elif (i == len(gt_row_keys) - 1):
                     row[5] = rsid_dict["gt_pval"]
                 csv_writer.writerow(row)
@@ -658,12 +678,15 @@ if __name__ == "__main__":
                 pos_out, "./intermediate", "yh.deng@mail.utoronto.ca")
             fetch_rsid_out = fetch_rsid_and_consequence(
                 chrom_fetch_out, "./output", "yh.deng@mail.utoronto.ca")
-        summary_dict_loc = "./summary_dictionary.json"
-        generate_summary_count_dict("./output", summary_dict_loc)
-        calc_allele_counts(summary_dict_loc, summary_dict_loc)
+        summary_dict_loc = "summary_dictionary.json"
+        generate_summary_count_dict(
+            "./output", "./intermediate/summary_count.json")
+        calc_allele_counts("./intermediate/summary_count.json",
+                           "./intermediate/summary_with_allele_counts.json")
         fetch_1kgenome_counts(
-            summary_dict_loc, summary_dict_loc, "1000GENOMES:phase_3:GBR")
+            "./intermediate/summary_with_allele_counts.json", "./intermediate/summary_with_1kgenome.json", "1000GENOMES:phase_3:GBR")
         fetch_1kgenome_alleles(
-            summary_dict_loc, summary_dict_loc, "1000GENOMES:phase_3:GBR")
-        fishers_exact_test(summary_dict_loc, summary_dict_loc)
-        convert_to_csv(summary_dict_loc, "summary.csv")
+            "./intermediate/summary_with_1kgenome.json", "./intermediate/summary_with_1kgenome_alleles.json", "1000GENOMES:phase_3:GBR")
+        fishers_exact_test(
+            "./intermediate/summary_with_1kgenome_alleles.json", "./intermediate/summary_dict.json")
+        convert_to_csv("./intermediate/summary_dict.json", "summary.csv")
