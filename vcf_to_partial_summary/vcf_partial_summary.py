@@ -524,17 +524,19 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             cont_table = np.delete(cont_table, np.argwhere(
                 np.all(cont_table[..., :] == 0, axis=0)), axis=1)
             nrows, ncols = cont_table.shape
-            if (ncols == 2):
-                if (nrows != 2):
-                    error("Rows not equal to 2 (is {0}).".format(ncols))
-                    print(cont_table)
-                    exit(1)
-                oddsr, p = fisher_exact(cont_table)
-                rsid_dict["gt_pval"] = p
+            if (nrows != 2):
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols))
+                print(cont_table)
+                exit(1)
+            p = "Not 2x2"
+            if ncols <= 2:
+                print("Performing Fisher's exact test for genotypes with {0}x{1} table.".format(
+                    nrows, ncols))
+                p = fisher_exact(cont_table)[1]
             else:
                 print(
-                    "NOTICE: {0} genotypes do not have a 2x2 contingency table.".format(rsid))
-                rsid_dict["gt_pval"] = "Not 2x2."
+                    "NOTICE: Skipping genotype p-value calculation as table is no longer 2x2.")
+            rsid_dict["gt_pval"] = p
         else:
             print("NOTICE: Missing control genotype data. Skipping.")
             rsid_dict["gt_pval"] = "Missing control genotype data."
@@ -550,17 +552,19 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             cont_table = np.delete(cont_table, np.argwhere(
                 np.all(cont_table[..., :] == 0, axis=0)), axis=1)
             nrows, ncols = cont_table.shape
-            if (ncols == 2):
-                if (nrows != 2):
-                    error("Rows not equal to 2 (is {0}).".format(ncols))
-                    print(cont_table)
-                    exit(1)
-                oddsr, p = fisher_exact(cont_table)
-                rsid_dict["allele_pval"] = p
+            if (nrows != 2):
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols))
+                print(cont_table)
+                exit(1)
+            p = "Not 2x2"
+            if ncols <= 2:
+                print("Performing Fisher's exact test with {0}x{1} table.".format(
+                    nrows, ncols))
+                p = fisher_exact(cont_table)[1]
             else:
                 print(
-                    "NOTICE: {0} alleles do not have a 2x2 contingency table.".format(rsid))
-                rsid_dict["allele_pval"] = "Not 2x2."
+                    "NOTICE: Skipping genotype p-value calculation as table is no longer 2x2.")
+            rsid_dict["allele_pval"] = p
         else:
             print("NOTICE: Missing control allele data. Skipping.")
             rsid_dict["allele_pval"] = "Missing control allele data."
@@ -688,5 +692,7 @@ if __name__ == "__main__":
         fetch_1kgenome_alleles(
             "./intermediate/summary_with_1kgenome.json", "./intermediate/summary_with_1kgenome_alleles.json", "1000GENOMES:phase_3:GBR")
         fishers_exact_test(
-            "./intermediate/summary_with_1kgenome_alleles.json", "./intermediate/summary_dict.json")
-        convert_to_csv("./intermediate/summary_dict.json", "summary.csv")
+            "./intermediate/summary_with_1kgenome_alleles.json", "./output/summary_dict.json")
+        convert_to_csv("./output/summary_dict.json", "summary.csv")
+    else:
+        print("Could not find input directory.")
