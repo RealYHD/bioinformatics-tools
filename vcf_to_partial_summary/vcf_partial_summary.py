@@ -316,6 +316,7 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     summary_dict[rsid]["genotypes"][gt_key] = 0
                 summary_dict[rsid]["genotypes"][gt_key] += 1
 
+    vcf_reader.close()
     patient_count = len(os.listdir(vcf_input_dir))
     for rsid in summary_dict.keys():
         rsid_dict = summary_dict[rsid]
@@ -325,7 +326,6 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
         rsid_dict["genotypes"][rsid_dict["ref"] + "|" +
                                rsid_dict["ref"]] = patient_count - total_mut
 
-        vcf_reader.close()
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
@@ -529,7 +529,7 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
                 print(cont_table)
                 exit(1)
             p = "Not 2x2"
-            if ncols <= 2:
+            if ncols == 2:
                 print("Performing Fisher's exact test for genotypes with {0}x{1} table.".format(
                     nrows, ncols))
                 p = fisher_exact(cont_table)[1]
@@ -557,7 +557,7 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
                 print(cont_table)
                 exit(1)
             p = "Not 2x2"
-            if ncols <= 2:
+            if ncols == 2:
                 print("Performing Fisher's exact test with {0}x{1} table.".format(
                     nrows, ncols))
                 p = fisher_exact(cont_table)[1]
@@ -694,5 +694,3 @@ if __name__ == "__main__":
         fishers_exact_test(
             "./intermediate/summary_with_1kgenome_alleles.json", "./output/summary_dict.json")
         convert_to_csv("./output/summary_dict.json", "summary.csv")
-    else:
-        print("Could not find input directory.")
