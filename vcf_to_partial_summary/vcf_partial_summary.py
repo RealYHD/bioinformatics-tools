@@ -203,11 +203,24 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
         search_result_ids = Entrez.read(search_handle)["IdList"]
         rsid_found = False
         for search_result_id in search_result_ids:
-            summary_handle = Entrez.esummary(
-                db="snp", id=search_result_id)
             search_handle.close()
-            summary = Entrez.read(summary_handle)[
-                "DocumentSummarySet"]["DocumentSummary"][0]
+            summary_handle = None
+            entrez_read = None
+
+            for i in range(3):
+                try:
+                    summary_handle = Entrez.esummary(
+                        db="snp", id=search_result_id)
+                    entrez_read = Entrez.read(summary_handle)
+                except:
+                    print("NOTICE: Entrez reading had an error retreiving data for chromosome {0} at {1}. Retrying in 5 seconds...".format(
+                        record.INFO["Hg38_Chr"], record.INFO["SNP_LOC"]))
+                sleep(5)
+            if not entrez_read:
+                error("NOTICE: Could not retrieve useable data. Aborting.")
+                exit(1)
+
+            summary = entrez_read["DocumentSummarySet"]["DocumentSummary"][0]
             if summary["SNP_CLASS"] != "snv":
                 print(
                     "Skipping non-snv result id {0} from NCBI.".format(search_result_id))
@@ -270,7 +283,8 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
 
 
 def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
-    summary_dict = {}
+    summary_snps = {}
+    summary_dict = {"snps": summary_snps}
     print("Generating summary JSON for all files in \"{0}\".".format(
         os.path.basename(vcf_input_dir)))
     if os.path.isfile(summary_dict_out):
@@ -282,10 +296,15 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
             continue
         vcf_file_path = os.path.join(vcf_input_dir, input_file)
         vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
-
         for record in vcf_reader:
             if (not "rsID" in record.INFO):
+                print("NOTICE: No rsID detected for {0} at {1}.".format(
+                    record.CHROM, record.POS))
                 continue
+            if not "gene_position" in summary_dict:
+                summary_dict["gene_position"] = record.CHROM.split(":")[1]
+            if not "chromosome" in summary_dict:
+                summary_dict["chromosome"] = record.INFO["Hg38_Chr"]
             gene_pos = record.CHROM.split(":", 1)[1]
             gene_pos = gene_pos.split("-", 1)[0]
 
@@ -295,8 +314,8 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
             if gene_pos[0] == "c":
                 ref = complements[ref]
                 alt = complements[alt]
-            if not rsid in summary_dict:
-                summary_dict[rsid] = {
+            if not rsid in summary_snps:
+                summary_snps[rsid] = {
                     "genotypes": {},
                     "ref": ref,
                     "alt": alt,
@@ -312,14 +331,14 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     gt[1] = complements[gt[1]]
                 gt = sorted(gt)
                 gt_key = gt[0] + "|" + gt[1]
-                if not gt_key in summary_dict[rsid]["genotypes"]:
-                    summary_dict[rsid]["genotypes"][gt_key] = 0
-                summary_dict[rsid]["genotypes"][gt_key] += 1
+                if not gt_key in summary_snps[rsid]["genotypes"]:
+                    summary_snps[rsid]["genotypes"][gt_key] = 0
+                summary_snps[rsid]["genotypes"][gt_key] += 1
 
     vcf_reader.close()
     patient_count = len(os.listdir(vcf_input_dir))
-    for rsid in summary_dict.keys():
-        rsid_dict = summary_dict[rsid]
+    for rsid in summary_snps.keys():
+        rsid_dict = summary_snps[rsid]
         total_mut = 0
         for gt in rsid_dict["genotypes"].keys():
             total_mut += rsid_dict["genotypes"][gt]
@@ -337,10 +356,12 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
         print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
         return
     summary_dict = {}
+    summary_snps = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
-    for rsid in summary_dict.keys():
-        rsid_dict = summary_dict[rsid]
+        summary_snps = summary_dict["snps"]
+    for rsid in summary_snps.keys():
+        rsid_dict = summary_snps[rsid]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
         rsid_dict["alleles"] = alleles_dict
@@ -362,12 +383,14 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
         return
 
     summary_dict = {}
+    summary_snps = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
+        summary_snps = summary_dict["snps"]
     var_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?content-type=application/json;population_genotypes=1"
-    for rsid in summary_dict.keys():
+    for rsid in summary_snps.keys():
         control_gt_dict = {}
-        summary_dict[rsid]["control_genotypes"] = control_gt_dict
+        summary_snps[rsid]["control_genotypes"] = control_gt_dict
         rsid = rsid.replace("\n", "")
         rsid = rsid.replace(" ", "")
         print("Getting population genotypes for {0}...".format(rsid))
@@ -410,12 +433,12 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
                 print(
                     "NOTICE: Could not find population satisfying regex {1} data for {0}.".format(rsid, population_identifier_regex))
                 control_gt_dict["Error"] = "No population satisfying regex {0} found ({1}, at {2}).".format(
-                    population_identifier_regex, summary_dict[rsid]["chrom"], summary_dict[rsid]["location"])
+                    population_identifier_regex, summary_snps[rsid]["chrom"], summary_snps[rsid]["location"])
         else:
             print(
                 "NOTICE: Could not find any population data for {0}.".format(rsid))
             control_gt_dict["Error"] = "No population data found for {0} ({1}, at {2}).".format(
-                rsid, summary_dict[rsid]["chrom"], summary_dict[rsid]["location"])
+                rsid, summary_snps[rsid]["chrom"], summary_snps[rsid]["location"])
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
@@ -425,12 +448,14 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
     if os.path.isfile(summary_dict_out):
         print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
         return
+    summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
+        summary_snps = summary_dict["snps"]
     req_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?content-type=application/json;pops=1"
-    for rsid in summary_dict.keys():
-        rsid_dict = summary_dict[rsid]
+    for rsid in summary_snps.keys():
+        rsid_dict = summary_snps[rsid]
         control_alleles_dict = {
             "major": {
                 "count": None,
@@ -503,12 +528,14 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
         print("Skipping fisher's exact test as \"{0}\" exists already.".format(
             summary_dict_out))
         return
+    summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
+        summary_snps = summary_dict["snps"]
 
-    for rsid in summary_dict.keys():
-        rsid_dict = summary_dict[rsid]
+    for rsid in summary_snps.keys():
+        rsid_dict = summary_snps[rsid]
         if not "Error" in rsid_dict["control_genotypes"]:
             print("Calculating P-value of {0}.".format(rsid))
             columns = ["A|A", "A|T", "A|C", "A|G",
@@ -575,16 +602,18 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
 def convert_to_csv(summary_dict_loc: str, csv_out: str):
     print("Converting \"{0}\" to CSV formatted summary.".format(
         summary_dict_loc))
+    summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
+        summary_snps = summary_dict["snps"]
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
         header = ["Gene/SNP", "Location", "Consequence",
                   "Experimental Freq.", "Control Freq.", "P-val"]
         csv_writer.writerow(header)
-        for rsid in summary_dict.keys():
-            rsid_dict = summary_dict[rsid]
+        for rsid in summary_snps.keys():
+            rsid_dict = summary_snps[rsid]
             if rsid == "UNDEFINED":
                 continue
             if "Error" in rsid_dict["control_genotypes"].keys():
