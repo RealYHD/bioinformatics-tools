@@ -598,7 +598,7 @@ if __name__ == "__main__":
         draw_seq_line(side_padding, subcellular_location_y, current_work,
                       title="Subcellular location", title_y_shift=-18)
         features_found.update(annotate_with_prot_feat_line(current_work, side_padding, subcellular_location_y,
-                              args.email[0], gene, ["Topological domain", "Transmembrane"], note_desc=False)[0])
+                              args.email[0], gene, ["Topological domain", "Transmembrane"], text_y_shift=18)[0])
         annotate_with_tl_rsid_line(current_work, side_padding, subcellular_location_y,
                                    args.email[0], summary_dict, gene, point_radius=2, text_y_shift=16, whitelist=significant_rsids)
 
