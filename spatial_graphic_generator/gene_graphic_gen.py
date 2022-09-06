@@ -130,7 +130,7 @@ def annotate_with_prot_feat_line(ws_image: Image.Image, padding, y_pos, email, g
         "Chain": (255, 0, 0, 200),
         "Topological domain": (0, 106, 195, 200),
         "Transmembrane": (0, 26, 58, 200),
-        "Repeat": (255, 0, 0, 200),
+        "Repeat": (72, 245, 39, 200),
         "Modified residue": (255, 0, 0, 200),
         "Alternative sequence": (255, 0, 0, 200),
         "Mutagenesis": (255, 0, 0, 200),
@@ -574,14 +574,16 @@ if __name__ == "__main__":
 
         ptm_domains_y = DIM[1] * 0.40
         draw_seq_line(
-            side_padding, ptm_domains_y, current_work, title="Post translational modification regions and domains", title_y_shift=-18)
+            side_padding, ptm_domains_y, current_work, title="Post translational modification regions, repeats and domains", title_y_shift=-18)
         features_found, used_feature_colors = annotate_with_prot_feat_line(current_work, side_padding, ptm_domains_y, args.email[0], gene, [
                                                                            "Signal", "Glycosylation", "Disulfide bond", "Cross-link"], False)
         features_found.update(
             annotate_with_prot_feat_line(
                 current_work, side_padding, ptm_domains_y, args.email[0], gene, ["Domain"], y_shift=12)[0],
             annotate_with_prot_feat_line(
-                current_work, side_padding, ptm_domains_y, args.email[0], gene, ["Motif"], y_shift=20)[0]
+                current_work, side_padding, ptm_domains_y, args.email[0], gene, ["Motif"], y_shift=20)[0],
+            annotate_with_prot_feat_line(
+                current_work, side_padding, ptm_domains_y, args.email[0], gene, ["Repeat"], y_shift=18)[0]
         )
         annotate_with_tl_rsid_line(
             current_work, side_padding, ptm_domains_y, args.email[0], summary_dict, gene, text_y_shift=12, whitelist=significant_rsids)
