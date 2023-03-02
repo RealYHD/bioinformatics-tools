@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 
 import argparse
-from genericpath import isfile
 import os
 import pysam
 from PIL import Image, ImageDraw
+import numpy as np
 import pyensembl
 
 
@@ -53,6 +53,26 @@ def calculate_average_readless_refs(readless_ref_data: dict):
     for bam_file_path in readless_ref_data.keys():
         total_readless_refs += readless_ref_data[bam_file_path]
     return total_readless_refs / len(readless_ref_data)
+
+
+def calculate_continuous_uncovered_regions(hit_maps: dict):
+    uncovered_regions = []
+    overall_hit_map = np.zeros(len(hit_maps[next(iter(hit_maps.keys()))]))
+    for value in hit_maps.values():
+        overall_hit_map += np.asarray(value)
+    region_started = False
+    current_region = [0, 0]
+    for index, value in enumerate(overall_hit_map):
+        if not region_started and value == 0:
+            region_started = True
+            current_region[0] = index
+        elif region_started and (value > 0 or index == len(overall_hit_map) - 1):
+            region_started = False
+            current_region[1] = index - 1
+            uncovered_regions.append(current_region)
+            current_region = [0, 0]
+
+    return uncovered_regions
 
 
 def fetch_gene_from_ensembl(summary_dict: dict, hg: pyensembl.EnsemblRelease):
@@ -274,6 +294,20 @@ if __name__ == "__main__":
         help="Output path for graphic, if not provided, no graphic is generated.",
         nargs="?",
     )
+    parser.add_argument(
+        "--calc-average-readless",
+        metavar="-E",
+        type=bool,
+        help="Calculates the average lack of coverage.",
+        default=False
+    )
+    parser.add_argument(
+        "--calc-readless-regions",
+        metavar="-R",
+        type=bool,
+        help="Calculate regions without any reads.",
+        default=False
+    )
     args = parser.parse_args()
     (
         hit_maps,
@@ -282,12 +316,17 @@ if __name__ == "__main__":
         coverage_counts,
         reference_name,
     ) = count_readless_ref_many(args.input_dir)
-    avg = calculate_average_readless_refs(uncovered_counts)
-    print(
-        "Average of {0} bases that were not read out of {1} ({2}%).".format(
-            avg, ref_len, 100 * avg / ref_len
+    if args.calc_average_readless:
+        avg = calculate_average_readless_refs(uncovered_counts)
+        print(
+            "Average of {0} bases that were not read out of {1} ({2}%).".format(
+                avg, ref_len, 100 * avg / ref_len
+            )
         )
-    )
+    if args.calc_readless_regions:
+        readless_regions = calculate_continuous_uncovered_regions(hit_maps)
+        print("The following are continuous readless regions:")
+        print(readless_regions)
 
     if args.graphic_path:
         gen_heatmap(reference_name, coverage_counts, (640, 360), 0.2, args.graphic_path)

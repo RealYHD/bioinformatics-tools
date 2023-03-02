@@ -11,6 +11,21 @@
             "program": "${file}",
             "console": "integratedTerminal",
             "justMyCode": true
+        },
+        {
+            "name": "Run on TLR3",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/alignment_stat_check.py",
+            "args": [
+                "TLR3",
+                "--calc-readless-regions",
+                "True",
+                "--calc-average-readless",
+                "True"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": true
         }
     ]
 }
