@@ -1,9 +1,7 @@
 from collections import OrderedDict
 import csv
-from genericpath import isdir, isfile
 import json
 from logging import error
-import math
 from time import sleep
 from Bio import Entrez
 import os
@@ -18,25 +16,25 @@ session_cache = {}
 
 
 def get_or_calc(key: str, calc):
-    if not key in session_cache:
+    if key not in session_cache:
         session_cache[key] = calc(key)
     else:
-        print("Using cached value for \"{0}\".".format(key))
+        print('Using cached value for "{0}".'.format(key))
     return session_cache[key]
 
 
 def filter_for_snv(vcf_file_path: str, output_dir: str):
-    print("Filtering for only SNVs on \"{0}\".".format(vcf_file_path))
+    print('Filtering for only SNVs on "{0}".'.format(vcf_file_path))
     out_ext = os.path.splitext(os.path.basename(vcf_file_path))
-    output_path = os.path.join(
-        output_dir, out_ext[0] + "-snv" + out_ext[1])
-    if (os.path.isfile(output_path)):
-        print("Skipping \"{0}\" as file exists.".format(output_path))
+    output_path = os.path.join(output_dir, out_ext[0] + "-snv" + out_ext[1])
+    if os.path.isfile(output_path):
+        print('Skipping "{0}" as file exists.'.format(output_path))
         return output_path
     vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
     written_header = vcf_reader.header.copy()
-    written_header.add_filter_line(OrderedDict(
-        [("ID", "SNV"), ("Description", "SNVs only.")]))
+    written_header.add_filter_line(
+        OrderedDict([("ID", "SNV"), ("Description", "SNVs only.")])
+    )
     vcf_writer = vcfpy.Writer.from_path(output_path, written_header)
     for record in vcf_reader:
         if not record.is_snv():
@@ -48,25 +46,39 @@ def filter_for_snv(vcf_file_path: str, output_dir: str):
 
 
 def prioritize_high_coverage(vcf_file_path: str, output_dir: str, high: 30, low: 10):
-    print("Filtering for coverage of \"{0}\" or greater on \"{1}\".".format(
-        high, vcf_file_path))
+    print(
+        'Filtering for coverage of "{0}" or greater on "{1}".'.format(
+            high, vcf_file_path
+        )
+    )
     out_ext = os.path.splitext(os.path.basename(vcf_file_path))
-    output_path = os.path.join(
-        output_dir, out_ext[0] + "-dp" + out_ext[1])
-    if (os.path.isfile(output_path)):
-        print("Skipping \"{0}\" as file exists.".format(output_path))
+    output_path = os.path.join(output_dir, out_ext[0] + "-dp" + out_ext[1])
+    if os.path.isfile(output_path):
+        print('Skipping "{0}" as file exists.'.format(output_path))
         return output_path
     vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
     written_header = vcf_reader.header.copy()
-    written_header.add_filter_line(OrderedDict(
-        [("ID", "DP{0}".format(high)), ("Description", "Coverage >= {0}".format(high))]))
-    written_header.add_filter_line(OrderedDict(
-        [("ID", "DP{0}".format(low)), ("Description", "Coverage >= {0}".format(low))]))
+    written_header.add_filter_line(
+        OrderedDict(
+            [
+                ("ID", "DP{0}".format(high)),
+                ("Description", "Coverage >= {0}".format(high)),
+            ]
+        )
+    )
+    written_header.add_filter_line(
+        OrderedDict(
+            [
+                ("ID", "DP{0}".format(low)),
+                ("Description", "Coverage >= {0}".format(low)),
+            ]
+        )
+    )
     vcf_writer = vcfpy.Writer.from_path(output_path, written_header)
     highCoverageCount = 0
     lowCoverageRecords = []
     for record in vcf_reader:
-        coverage = sum(c.data.get('DP', 0) for c in record.calls)
+        coverage = sum(c.data.get("DP", 0) for c in record.calls)
         if coverage >= high:
             highCoverageCount += 1
             vcf_writer.write_record(record)
@@ -74,30 +86,46 @@ def prioritize_high_coverage(vcf_file_path: str, output_dir: str, high: 30, low:
             lowCoverageRecords.append(record)
     if highCoverageCount == 0:
         print(
-            "High coverage filter of {0} results in no results. Using low filter of \"{1}\" or greater.".format(high, low))
+            'High coverage filter of {0} results in no results. Using low filter of '
+            '"{1}" or greater.'.format(
+                high, low
+            )
+        )
         for lowCoverageRecord in lowCoverageRecords:
             vcf_writer.write_record(lowCoverageRecord)
-        if (len(lowCoverageRecords)):
-            print("NOTICE: VCF file \"{0}\" had no variances with coverage of {1} or more.".format(
-                os.path.basename(vcf_file_path), low))
+        if len(lowCoverageRecords):
+            print(
+                'NOTICE: VCF file "{0}" had no variances with '
+                'coverage of {1} or more.'.format(
+                    os.path.basename(vcf_file_path), low
+                )
+            )
     vcf_reader.close()
     vcf_writer.close()
     return output_path
 
 
 def filter_qc(vcf_file_path: str, output_dir: str, min_qc: float):
-    print("Filtering for quality of {0} or greater on \"{1}\".".format(
-        min_qc, os.path.basename(vcf_file_path)))
+    print(
+        'Filtering for quality of {0} or greater on "{1}".'.format(
+            min_qc, os.path.basename(vcf_file_path)
+        )
+    )
     out_ext = os.path.splitext(os.path.basename(vcf_file_path))
-    output_path = os.path.join(
-        output_dir, out_ext[0] + "-qc" + out_ext[1])
-    if (os.path.isfile(output_path)):
-        print("Skipping \"{0}\" as file exists.".format(output_path))
+    output_path = os.path.join(output_dir, out_ext[0] + "-qc" + out_ext[1])
+    if os.path.isfile(output_path):
+        print('Skipping "{0}" as file exists.'.format(output_path))
         return output_path
     vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
     written_header = vcf_reader.header.copy()
-    written_header.add_filter_line(OrderedDict(
-        [("ID", "QC{0}".format(min_qc)), ("Description", "QUAL >= {0}".format(min_qc))]))
+    written_header.add_filter_line(
+        OrderedDict(
+            [
+                ("ID", "QC{0}".format(min_qc)),
+                ("Description", "QUAL >= {0}".format(min_qc)),
+            ]
+        )
+    )
     vcf_writer = vcfpy.Writer.from_path(output_path, written_header)
     for record in vcf_reader:
         if record.QUAL >= min_qc:
@@ -108,26 +136,43 @@ def filter_qc(vcf_file_path: str, output_dir: str, min_qc: float):
 
 
 def shift_position_by_annotation(vcf_file_path: str, output_dir: str):
-    print("Calculating dbSNP positions and accounting for complements on \"{0}\".".format(
-        os.path.basename(vcf_file_path)))
+    print(
+        'Calculating dbSNP positions and accounting for complements on "{0}".'.format(
+            os.path.basename(vcf_file_path)
+        )
+    )
     out_ext = os.path.splitext(os.path.basename(vcf_file_path))
-    output_path = os.path.join(
-        output_dir, out_ext[0] + "-snp_loc" + out_ext[1])
-    if (os.path.isfile(output_path)):
-        print("Skipping \"{0}\" as file exists.".format(output_path))
+    output_path = os.path.join(output_dir, out_ext[0] + "-snp_loc" + out_ext[1])
+    if os.path.isfile(output_path):
+        print('Skipping "{0}" as file exists.'.format(output_path))
         return output_path
     vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
     written_header = vcf_reader.header.copy()
-    written_header.add_info_line(OrderedDict(
-        [("ID", "SNP_LOC"), ("Number", 1), ("Type", "Integer"), ("Description", "The dbSNP hg38 chromosomal position of the polymorphism.")]))
+    written_header.add_info_line(
+        OrderedDict(
+            [
+                ("ID", "SNP_LOC"),
+                ("Number", 1),
+                ("Type", "Integer"),
+                (
+                    "Description",
+                    "The dbSNP hg38 chromosomal position of the polymorphism.",
+                ),
+            ]
+        )
+    )
     vcf_writer = vcfpy.Writer.from_path(output_path, written_header)
     for record in vcf_reader:
         gene_pos = record.CHROM.split(":", 1)[1]
         gene_pos = gene_pos.split("-", 1)[0]
         mut_pos = 0
         if gene_pos[0] == "c":
-            print("\"{0}\" is using complements on reference {1} with variant at {2}. Calculating complement instead.".format(
-                os.path.basename(vcf_file_path), record.CHROM, record.POS))
+            print(
+                '"{0}" is using complements on reference {1} with variant at {2}. '
+                'Calculating complement instead.'.format(
+                    os.path.basename(vcf_file_path), record.CHROM, record.POS
+                )
+            )
             gene_pos = gene_pos.replace("c", "")
             mut_pos = int(gene_pos) - record.POS + 1
         else:
@@ -141,36 +186,47 @@ def shift_position_by_annotation(vcf_file_path: str, output_dir: str):
 
 def fetch_chromosomes(vcf_file_path: str, output_dir: str, contact_email: str):
     def fetch_chromosome_from_ncbi(accession) -> str:
-        search_handle = Entrez.esearch(
-            db="nucleotide", retmax=2, term=accession)
+        search_handle = Entrez.esearch(db="nucleotide", retmax=2, term=accession)
         summary_handle = Entrez.esummary(
-            db="nucleotide", id=Entrez.read(search_handle)["IdList"][0])
+            db="nucleotide", id=Entrez.read(search_handle)["IdList"][0]
+        )
         search_handle.close()
         summary = Entrez.read(summary_handle)
         summary_handle.close()
         chrom_title = str(summary[0]["Title"])
         chromosome = re.search(
-            "Homo sapiens chromosome (\d+|\w+), GRCh38\.p\d+ Primary Assembly", chrom_title).group(1)
+            r"Homo sapiens chromosome (\d+|\w+), GRCh38\.p\d+ Primary Assembly",
+            chrom_title,
+        ).group(1)
         return str(chromosome)
 
-    print("Fetching respective human chromosomes on \"{0}\".".format(
-        os.path.basename(vcf_file_path)))
+    print(
+        'Fetching respective human chromosomes on "{0}".'.format(
+            os.path.basename(vcf_file_path)
+        )
+    )
     out_ext = os.path.splitext(os.path.basename(vcf_file_path))
-    output_path = os.path.join(
-        output_dir, out_ext[0] + "-hg38_chr" + out_ext[1])
-    if (os.path.isfile(output_path)):
-        print("Skipping \"{0}\" as file exists.".format(output_path))
+    output_path = os.path.join(output_dir, out_ext[0] + "-hg38_chr" + out_ext[1])
+    if os.path.isfile(output_path):
+        print('Skipping "{0}" as file exists.'.format(output_path))
         return output_path
     Entrez.email = contact_email
     vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
     written_header = vcf_reader.header.copy()
-    written_header.add_info_line(OrderedDict(
-        [("ID", "Hg38_Chr"), ("Number", 1), ("Type", "String"), ("Description", "The chromosome in Hg38 version of the human genome.")]))
+    written_header.add_info_line(
+        OrderedDict(
+            [
+                ("ID", "Hg38_Chr"),
+                ("Number", 1),
+                ("Type", "String"),
+                ("Description", "The chromosome in Hg38 version of the human genome."),
+            ]
+        )
+    )
     vcf_writer = vcfpy.Writer.from_path(output_path, written_header)
     for record in vcf_reader:
         accession = record.CHROM.split(":", 1)[0]
-        record.INFO["Hg38_Chr"] = get_or_calc(
-            accession, fetch_chromosome_from_ncbi)
+        record.INFO["Hg38_Chr"] = get_or_calc(accession, fetch_chromosome_from_ncbi)
         vcf_writer.write_record(record)
     vcf_reader.close()
     vcf_writer.close()
@@ -178,28 +234,46 @@ def fetch_chromosomes(vcf_file_path: str, output_dir: str, contact_email: str):
 
 
 def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_email: str):
-    print("Fetching respective rsID and consequences on \"{0}\".".format(
-        os.path.basename(vcf_file_path)))
+    print(
+        'Fetching respective rsID and consequences on "{0}".'.format(
+            os.path.basename(vcf_file_path)
+        )
+    )
     out_ext = os.path.splitext(os.path.basename(vcf_file_path))
-    output_path = os.path.join(
-        output_dir, out_ext[0] + "-rsid" + out_ext[1])
-    if (os.path.isfile(output_path)):
-        print("Skipping \"{0}\" as file exists.".format(output_path))
+    output_path = os.path.join(output_dir, out_ext[0] + "-rsid" + out_ext[1])
+    if os.path.isfile(output_path):
+        print('Skipping "{0}" as file exists.'.format(output_path))
         return output_path
     Entrez.email = contact_email
     vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
     written_header = vcf_reader.header.copy()
-    written_header.add_info_line(OrderedDict(
-        [("ID", "rsID"), ("Number", 1), ("Type", "String"), ("Description", "The rsID associated with the chromosomal position.")]))
-    written_header.add_info_line(OrderedDict(
-        [("ID", "CSQ"), ("Number", 1), ("Type", "String"), ("Description", "The known consequences of the polymorphism.")]))
+    written_header.add_info_line(
+        OrderedDict(
+            [
+                ("ID", "rsID"),
+                ("Number", 1),
+                ("Type", "String"),
+                ("Description", "The rsID associated with the chromosomal position."),
+            ]
+        )
+    )
+    written_header.add_info_line(
+        OrderedDict(
+            [
+                ("ID", "CSQ"),
+                ("Number", 1),
+                ("Type", "String"),
+                ("Description", "The known consequences of the polymorphism."),
+            ]
+        )
+    )
     vcf_writer = vcfpy.Writer.from_path(output_path, written_header)
 
     for record in vcf_reader:
         search_query = "{position}[POSITION] AND {chromosome}[CHR]".format(
-            position=record.INFO["SNP_LOC"], chromosome=record.INFO["Hg38_Chr"])
-        search_handle = Entrez.esearch(
-            db="snp", retmax=5, term=search_query)
+            position=record.INFO["SNP_LOC"], chromosome=record.INFO["Hg38_Chr"]
+        )
+        search_handle = Entrez.esearch(db="snp", retmax=5, term=search_query)
         search_result_ids = Entrez.read(search_handle)["IdList"]
         rsid_found = False
         for search_result_id in search_result_ids:
@@ -209,12 +283,15 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
 
             for i in range(3):
                 try:
-                    summary_handle = Entrez.esummary(
-                        db="snp", id=search_result_id)
+                    summary_handle = Entrez.esummary(db="snp", id=search_result_id)
                     entrez_read = Entrez.read(summary_handle)
-                except:
-                    print("NOTICE: Entrez reading had an error retreiving data for chromosome {0} at {1}. Retrying in 5 seconds...".format(
-                        record.INFO["Hg38_Chr"], record.INFO["SNP_LOC"]))
+                except Exception:
+                    print(
+                        "NOTICE: Entrez reading had an error retreiving data for "
+                        "chromosome {0} at {1}. Retrying in 5 seconds...".format(
+                            record.INFO["Hg38_Chr"], record.INFO["SNP_LOC"]
+                        )
+                    )
                 sleep(5)
             if not entrez_read:
                 error("NOTICE: Could not retrieve useable data. Aborting.")
@@ -223,18 +300,24 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
             summary = entrez_read["DocumentSummarySet"]["DocumentSummary"][0]
             if summary["SNP_CLASS"] != "snv":
                 print(
-                    "Skipping non-snv result id {0} from NCBI.".format(search_result_id))
+                    "Skipping non-snv result id {0} from NCBI.".format(search_result_id)
+                )
                 continue
-            alternative_spdis = [
-                summary["SPDI"]] if not "," in summary["SPDI"] else summary["SPDI"].split(",")
+            alternative_spdis = (
+                [summary["SPDI"]]
+                if "," not in summary["SPDI"]
+                else summary["SPDI"].split(",")
+            )
             gene_pos = record.CHROM.split(":", 1)[1]
             gene_pos = gene_pos.split("-", 1)[0]
             if gene_pos[0] == "c":
-                print("Using complements for {0} in file \"{1}\".".format(
-                    record.CHROM, os.path.basename(vcf_file_path)))
+                print(
+                    'Using complements for {0} in file "{1}".'.format(
+                        record.CHROM, os.path.basename(vcf_file_path)
+                    )
+                )
             for alt_spdi in alternative_spdis:
-                ref_alt = re.search(
-                    "[\w\d\.]+:\d+:(\w):(\w)", alt_spdi)
+                ref_alt = re.search(r"[\w\d\.]+:\d+:(\w):(\w)", alt_spdi)
                 ref = ref_alt.group(1)
                 alt = ref_alt.group(2)
                 if gene_pos[0] == "c":
@@ -252,7 +335,7 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
                         "intron_variant",
                         "genic_upstream_transcript_variant",
                         "upstream_transcript_variant",
-                        "genic_downstream_transcript_variant"
+                        "genic_downstream_transcript_variant",
                     ]
                     consequence_priorities_dict = {}
                     cons_priority_counter = 0
@@ -262,12 +345,15 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
 
                     record.INFO["rsID"] = summary["SNP_ID"]
                     consequences_str = str(summary["FXN_CLASS"])
-                    consequences = consequences_str.split(",") if "," in str(
-                        summary["FXN_CLASS"]) else [consequences_str]
-                    print("Satisfactory rsID of {0} found.".format(
-                        record.INFO["rsID"]))
+                    consequences = (
+                        consequences_str.split(",")
+                        if "," in str(summary["FXN_CLASS"])
+                        else [consequences_str]
+                    )
+                    print("Satisfactory rsID of {0} found.".format(record.INFO["rsID"]))
                     sorted_consequences = sorted(
-                        consequences, key=lambda d: consequence_priorities_dict[d])
+                        consequences, key=lambda d: consequence_priorities_dict[d]
+                    )
                     record.INFO["CSQ"] = ", ".join(sorted_consequences)
                     rsid_found = True
                     break
@@ -285,25 +371,31 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
 def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
     summary_snps = {}
     summary_dict = {"snps": summary_snps}
-    print("Generating summary JSON for all files in \"{0}\".".format(
-        os.path.basename(vcf_input_dir)))
+    print(
+        'Generating summary JSON for all files in "{0}".'.format(
+            os.path.basename(vcf_input_dir)
+        )
+    )
     if os.path.isfile(summary_dict_out):
-        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        print('Skipping as "{0}" exists already.'.format(summary_dict_out))
         return
 
     for input_file in os.listdir(vcf_input_dir):
-        if (os.path.splitext(input_file)[1] != ".vcf"):
+        if os.path.splitext(input_file)[1] != ".vcf":
             continue
         vcf_file_path = os.path.join(vcf_input_dir, input_file)
         vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
         for record in vcf_reader:
-            if (not "rsID" in record.INFO):
-                print("NOTICE: No rsID detected for {0} at {1}.".format(
-                    record.CHROM, record.POS))
+            if "rsID" not in record.INFO:
+                print(
+                    "NOTICE: No rsID detected for {0} at {1}.".format(
+                        record.CHROM, record.POS
+                    )
+                )
                 continue
-            if not "gene_position" in summary_dict:
+            if "gene_position" not in summary_dict:
                 summary_dict["gene_position"] = record.CHROM.split(":")[1]
-            if not "chromosome" in summary_dict:
+            if "chromosome" not in summary_dict:
                 summary_dict["chromosome"] = record.INFO["Hg38_Chr"]
             gene_pos = record.CHROM.split(":", 1)[1]
             gene_pos = gene_pos.split("-", 1)[0]
@@ -314,14 +406,14 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
             if gene_pos[0] == "c":
                 ref = complements[ref]
                 alt = complements[alt]
-            if not rsid in summary_snps:
+            if rsid not in summary_snps:
                 summary_snps[rsid] = {
                     "genotypes": {},
                     "ref": ref,
                     "alt": alt,
                     "chrom": record.INFO["Hg38_Chr"],
                     "location": record.INFO["SNP_LOC"],
-                    "consequences": record.INFO["CSQ"]
+                    "consequences": record.INFO["CSQ"],
                 }
 
             for c in record.calls:
@@ -331,7 +423,7 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     gt[1] = complements[gt[1]]
                 gt = sorted(gt)
                 gt_key = gt[0] + "|" + gt[1]
-                if not gt_key in summary_snps[rsid]["genotypes"]:
+                if gt_key not in summary_snps[rsid]["genotypes"]:
                     summary_snps[rsid]["genotypes"][gt_key] = 0
                 summary_snps[rsid]["genotypes"][gt_key] += 1
 
@@ -342,18 +434,22 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
         total_mut = 0
         for gt in rsid_dict["genotypes"].keys():
             total_mut += rsid_dict["genotypes"][gt]
-        rsid_dict["genotypes"][rsid_dict["ref"] + "|" +
-                               rsid_dict["ref"]] = patient_count - total_mut
+        rsid_dict["genotypes"][rsid_dict["ref"] + "|" + rsid_dict["ref"]] = (
+            patient_count - total_mut
+        )
 
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
 
 def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
-    print("Calculating experimental allele frequencies for \"{0}\".".format(
-        os.path.basename(summary_dict_loc)))
+    print(
+        'Calculating experimental allele frequencies for "{0}".'.format(
+            os.path.basename(summary_dict_loc)
+        )
+    )
     if os.path.isfile(summary_dict_out):
-        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        print('Skipping as "{0}" exists already.'.format(summary_dict_out))
         return
     summary_dict = {}
     summary_snps = {}
@@ -368,18 +464,24 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
             for allele in alleles:
-                if not allele in alleles_dict:
+                if allele not in alleles_dict:
                     alleles_dict[allele] = 0
                 alleles_dict[allele] += genotypes[genotype]
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
 
-def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str):
-    print("Fetching 1K Genome population genetics for summary dictionary at \"{0}\".".format(
-        os.path.basename(summary_dict_loc)))
+def fetch_1kgenome_counts(
+    summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str
+):
+    print(
+        'Fetching 1K Genome population genetics for summary'
+        ' dictionary at "{0}".'.format(
+            os.path.basename(summary_dict_loc)
+        )
+    )
     if os.path.isfile(summary_dict_out):
-        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        print('Skipping as "{0}" exists already.'.format(summary_dict_out))
         return
 
     summary_dict = {}
@@ -387,7 +489,8 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
-    var_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?content-type=application/json;population_genotypes=1"
+    var_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?" + \
+        r"content-type=application/json;population_genotypes=1"
     for rsid in summary_snps.keys():
         control_gt_dict = {}
         summary_snps[rsid]["control_genotypes"] = control_gt_dict
@@ -396,28 +499,34 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
         print("Getting population genotypes for {0}...".format(rsid))
         resp_json = None
         for i in range(3):
-            if not resp_json is None:
+            if resp_json is not None:
                 print("Data fetched successfully.")
                 break
             try:
-                response = requests.get(
-                    var_url.format(rsID=rsid), timeout=30)
+                response = requests.get(var_url.format(rsID=rsid), timeout=30)
                 resp_json = response.json()
-            except:
+            except Exception:
                 print(
-                    "Failed to retrieve valid population genotype data for {0}. Waiting 5 seconds and retrying...".format(rsid))
+                    "Failed to retrieve valid population genotype data for {0}. Waiting"
+                    " 5 seconds and retrying...".format(
+                        rsid
+                    )
+                )
                 sleep(5)
         if (resp_json) is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
 
-        if ("population_genotypes" in resp_json and len(resp_json["population_genotypes"]) > 0):
+        if (
+            "population_genotypes" in resp_json
+            and len(resp_json["population_genotypes"]) > 0
+        ):
             pop_found = False
             for genotype_data in resp_json["population_genotypes"]:
                 if re.match(population_identifier_regex, genotype_data["population"]):
                     pop_found = True
                     gt = genotype_data["genotype"]
-                    if (len(gt) > 1):
+                    if len(gt) > 1:
                         gt_count = genotype_data["count"]
                         if gt in control_gt_dict:
                             error("Duplicate genotype counts detected.")
@@ -428,32 +537,50 @@ def fetch_1kgenome_counts(summary_dict_loc: str, summary_dict_out: str, populati
                         control_gt_dict[gt] = gt_count
                     else:
                         print(
-                            "Skipping non-diploid data on {0} on genotype of {1}".format(rsid, gt))
+                            "Skipping non-diploid data on "
+                            "{0} on genotype of {1}".format(
+                                rsid, gt
+                            )
+                        )
             if not pop_found:
                 print(
-                    "NOTICE: Could not find population satisfying regex {1} data for {0}.".format(rsid, population_identifier_regex))
-                control_gt_dict["Error"] = "No population satisfying regex {0} found ({1}, at {2}).".format(
-                    population_identifier_regex, summary_snps[rsid]["chrom"], summary_snps[rsid]["location"])
+                    "NOTICE: Could not find population satisfying regex"
+                    " {1} data for {0}.".format(
+                        rsid, population_identifier_regex
+                    )
+                )
+                control_gt_dict[
+                    "Error"
+                ] = "No population satisfying regex {0} found ({1}, at {2}).".format(
+                    population_identifier_regex,
+                    summary_snps[rsid]["chrom"],
+                    summary_snps[rsid]["location"],
+                )
         else:
-            print(
-                "NOTICE: Could not find any population data for {0}.".format(rsid))
-            control_gt_dict["Error"] = "No population data found for {0} ({1}, at {2}).".format(
-                rsid, summary_snps[rsid]["chrom"], summary_snps[rsid]["location"])
+            print("NOTICE: Could not find any population data for {0}.".format(rsid))
+            control_gt_dict[
+                "Error"
+            ] = "No population data found for {0} ({1}, at {2}).".format(
+                rsid, summary_snps[rsid]["chrom"], summary_snps[rsid]["location"]
+            )
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
 
-def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str):
+def fetch_1kgenome_alleles(
+    summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str
+):
     print("Fetching 1k Genome alleles.")
     if os.path.isfile(summary_dict_out):
-        print("Skipping as \"{0}\" exists already.".format(summary_dict_out))
+        print('Skipping as "{0}" exists already.'.format(summary_dict_out))
         return
     summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
-    req_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?content-type=application/json;pops=1"
+    req_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?" + \
+        r"content-type=application/json;pops=1"
     for rsid in summary_snps.keys():
         rsid_dict = summary_snps[rsid]
         control_alleles_dict = {
@@ -466,56 +593,85 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
                 "count": None,
                 "freq": None,
                 "allele": None,
-            }
+            },
         }
         rsid_dict["control_alleles"] = control_alleles_dict
         print("Getting MAF for {0}...".format(rsid))
         response_json = None
         for i in range(3):
-            if not response_json is None:
+            if response_json is not None:
                 print("Data fetched successfully.")
                 break
             try:
                 response = requests.get(req_url.format(rsID=rsid), timeout=30)
                 response_json = response.json()
-            except:
+            except Exception:
                 print(
-                    "Failed to retrieve valid population genotype data for {0}. Waiting 5 seconds and retrying...".format(rsid))
+                    "Failed to retrieve valid population genotype data for {0}. "
+                    "Waiting 5 seconds and retrying...".format(
+                        rsid
+                    )
+                )
                 sleep(5)
         if response_json is None:
             error("NOTICE: Could not retrieve useable data. Aborting.")
             exit(1)
-        if ("populations" in response_json):
+        if "populations" in response_json:
             found_matching_pop = False
             for pop in response_json["populations"]:
                 if re.match(population_identifier_regex, pop["population"]):
                     found_matching_pop = True
-                    control_alleles_dict[pop["allele"].upper()
-                                         ] = pop["allele_count"]
-                    if (control_alleles_dict["major"]["count"] is None or pop["allele_count"] > control_alleles_dict["major"]["count"]):
-                        control_alleles_dict["minor"] = control_alleles_dict["major"].copy(
-                        )
+                    control_alleles_dict[pop["allele"].upper()] = pop["allele_count"]
+                    if (
+                        control_alleles_dict["major"]["count"] is None
+                        or pop["allele_count"] > control_alleles_dict["major"]["count"]
+                    ):
+                        control_alleles_dict["minor"] = control_alleles_dict[
+                            "major"
+                        ].copy()
                         control_alleles_dict["major"]["allele"] = pop["allele"]
                         control_alleles_dict["major"]["count"] = pop["allele_count"]
                         control_alleles_dict["major"]["freq"] = pop["frequency"]
-                        print("Found new major allele {0} with count of {1}.".format(
-                            control_alleles_dict["major"]["allele"], control_alleles_dict["major"]["count"]))
-                        print("Minor allele now {0} with count of {1}.".format(
-                            control_alleles_dict["minor"]["allele"], control_alleles_dict["minor"]["count"]))
-                    elif (control_alleles_dict["minor"]["count"] is None or pop["allele_count"] > control_alleles_dict["minor"]["count"]):
+                        print(
+                            "Found new major allele {0} with count of {1}.".format(
+                                control_alleles_dict["major"]["allele"],
+                                control_alleles_dict["major"]["count"],
+                            )
+                        )
+                        print(
+                            "Minor allele now {0} with count of {1}.".format(
+                                control_alleles_dict["minor"]["allele"],
+                                control_alleles_dict["minor"]["count"],
+                            )
+                        )
+                    elif (
+                        control_alleles_dict["minor"]["count"] is None
+                        or pop["allele_count"] > control_alleles_dict["minor"]["count"]
+                    ):
                         control_alleles_dict["minor"]["allele"] = pop["allele"]
                         control_alleles_dict["minor"]["count"] = pop["allele_count"]
                         control_alleles_dict["minor"]["freq"] = pop["frequency"]
-                        print("Found new minor allele {0} with count of {1}.".format(
-                            control_alleles_dict["minor"]["allele"], control_alleles_dict["minor"]["count"]))
+                        print(
+                            "Found new minor allele {0} with count of {1}.".format(
+                                control_alleles_dict["minor"]["allele"],
+                                control_alleles_dict["minor"]["count"],
+                            )
+                        )
             if not found_matching_pop:
                 print(
-                    "NOTICE: No matching population data for {0} with regex {1}.".format(rsid, population_identifier_regex))
+                    "NOTICE: No matching population data for "
+                    "{0} with regex {1}.".format(
+                        rsid, population_identifier_regex
+                    )
+                )
                 control_alleles_dict["minor"]["Error"] = "No matching population."
                 control_alleles_dict["major"]["Error"] = "No matching population."
         else:
-            print("NOTICE: No population data for {0} with regex {1}.".format(
-                rsid, population_identifier_regex))
+            print(
+                "NOTICE: No population data for {0} with regex {1}.".format(
+                    rsid, population_identifier_regex
+                )
+            )
             control_alleles_dict["minor"]["Error"] = "No population data."
             control_alleles_dict["major"]["Error"] = "No population data."
     with open(summary_dict_out, "w") as dict_out:
@@ -525,8 +681,11 @@ def fetch_1kgenome_alleles(summary_dict_loc: str, summary_dict_out: str, populat
 def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
     print("Beginning significance testing...")
     if os.path.isfile(summary_dict_out):
-        print("Skipping fisher's exact test as \"{0}\" exists already.".format(
-            summary_dict_out))
+        print(
+            'Skipping fisher\'s exact test as "{0}" exists already.'.format(
+                summary_dict_out
+            )
+        )
         return
     summary_snps = {}
     summary_dict = {}
@@ -536,61 +695,104 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
 
     for rsid in summary_snps.keys():
         rsid_dict = summary_snps[rsid]
-        if not "Error" in rsid_dict["control_genotypes"]:
+        if "Error" not in rsid_dict["control_genotypes"]:
             print("Calculating P-value of {0}.".format(rsid))
-            columns = ["A|A", "A|T", "A|C", "A|G",
-                       "T|T", "C|T", "G|T", "C|C", "C|G", "G|G"]
-            cont_table = np.array([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0]])
+            columns = [
+                "A|A",
+                "A|T",
+                "A|C",
+                "A|G",
+                "T|T",
+                "C|T",
+                "G|T",
+                "C|C",
+                "C|G",
+                "G|G",
+            ]
+            cont_table = np.array(
+                [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]
+            )
             allele_ind = 0
             for gt in columns:
                 if gt in rsid_dict["control_genotypes"] or gt in rsid_dict["genotypes"]:
-                    cont_table[0, allele_ind] = rsid_dict["genotypes"][gt] if gt in rsid_dict["genotypes"] else 0
-                    cont_table[1, allele_ind] = rsid_dict["control_genotypes"][gt] if gt in rsid_dict["control_genotypes"] else 0
+                    cont_table[0, allele_ind] = (
+                        rsid_dict["genotypes"][gt]
+                        if gt in rsid_dict["genotypes"]
+                        else 0
+                    )
+                    cont_table[1, allele_ind] = (
+                        rsid_dict["control_genotypes"][gt]
+                        if gt in rsid_dict["control_genotypes"]
+                        else 0
+                    )
                     allele_ind += 1
-            cont_table = np.delete(cont_table, np.argwhere(
-                np.all(cont_table[..., :] == 0, axis=0)), axis=1)
+            cont_table = np.delete(
+                cont_table, np.argwhere(np.all(cont_table[..., :] == 0, axis=0)), axis=1
+            )
             nrows, ncols = cont_table.shape
-            if (nrows != 2):
+            if nrows != 2:
                 error("FATAL: Rows not equal to 2 (is {0}).".format(ncols))
                 print(cont_table)
                 exit(1)
             p = "Not 2x2"
             if ncols == 2:
-                print("Performing Fisher's exact test for genotypes with {0}x{1} table.".format(
-                    nrows, ncols))
+                print(
+                    "Performing Fisher's exact test for genotypes with "
+                    "{0}x{1} table.".format(
+                        nrows, ncols
+                    )
+                )
                 p = fisher_exact(cont_table)[1]
             else:
                 print(
-                    "NOTICE: Skipping genotype p-value calculation as table is no longer 2x2.")
+                    "NOTICE: Skipping genotype p-value calculation as table is no "
+                    "longer 2x2."
+                )
             rsid_dict["gt_pval"] = p
         else:
             print("NOTICE: Missing control genotype data. Skipping.")
             rsid_dict["gt_pval"] = "Missing control genotype data."
-        if not "Error" in rsid_dict["control_alleles"]["major"]:
+        if "Error" not in rsid_dict["control_alleles"]["major"]:
             columns = ["A", "C", "G", "T"]
             cont_table = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
             allele_ind = 0
             for allele in columns:
-                if allele in rsid_dict["control_alleles"] or allele in rsid_dict["alleles"]:
-                    cont_table[0, allele_ind] = rsid_dict["alleles"][allele] if allele in rsid_dict["alleles"] else 0
-                    cont_table[1, allele_ind] = rsid_dict["control_alleles"][allele] if allele in rsid_dict["control_alleles"] else 0
+                if (
+                    allele in rsid_dict["control_alleles"]
+                    or allele in rsid_dict["alleles"]
+                ):
+                    cont_table[0, allele_ind] = (
+                        rsid_dict["alleles"][allele]
+                        if allele in rsid_dict["alleles"]
+                        else 0
+                    )
+                    cont_table[1, allele_ind] = (
+                        rsid_dict["control_alleles"][allele]
+                        if allele in rsid_dict["control_alleles"]
+                        else 0
+                    )
                     allele_ind += 1
-            cont_table = np.delete(cont_table, np.argwhere(
-                np.all(cont_table[..., :] == 0, axis=0)), axis=1)
+            cont_table = np.delete(
+                cont_table, np.argwhere(np.all(cont_table[..., :] == 0, axis=0)), axis=1
+            )
             nrows, ncols = cont_table.shape
-            if (nrows != 2):
+            if nrows != 2:
                 error("FATAL: Rows not equal to 2 (is {0}).".format(ncols))
                 print(cont_table)
                 exit(1)
             p = "Not 2x2"
             if ncols == 2:
-                print("Performing Fisher's exact test with {0}x{1} table.".format(
-                    nrows, ncols))
+                print(
+                    "Performing Fisher's exact test with {0}x{1} table.".format(
+                        nrows, ncols
+                    )
+                )
                 p = fisher_exact(cont_table)[1]
             else:
                 print(
-                    "NOTICE: Skipping genotype p-value calculation as table is no longer 2x2.")
+                    "NOTICE: Skipping genotype p-value calculation as table is"
+                    " no longer 2x2."
+                )
             rsid_dict["allele_pval"] = p
         else:
             print("NOTICE: Missing control allele data. Skipping.")
@@ -600,8 +802,7 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
 
 
 def convert_to_csv(summary_dict_loc: str, csv_out: str):
-    print("Converting \"{0}\" to CSV formatted summary.".format(
-        summary_dict_loc))
+    print('Converting "{0}" to CSV formatted summary.'.format(summary_dict_loc))
     summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
@@ -609,20 +810,38 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
         summary_snps = summary_dict["snps"]
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
-        header = ["Gene/SNP", "Location", "Consequence",
-                  "Experimental Freq.", "Control Freq.", "P-val"]
+        header = [
+            "Gene/SNP",
+            "Location",
+            "Consequence",
+            "Experimental Freq.",
+            "Control Freq.",
+            "P-val",
+        ]
         csv_writer.writerow(header)
         for rsid in summary_snps.keys():
             rsid_dict = summary_snps[rsid]
             if rsid == "UNDEFINED":
                 continue
             if "Error" in rsid_dict["control_genotypes"].keys():
-                print("NOTICE: skipping {0} due to control group data error. Check data for Chr{1} at position {2}.".format(
-                    rsid, rsid_dict["chrom"], rsid_dict["location"]))
+                print(
+                    "NOTICE: skipping {0} due to control group data error. "
+                    "Check data for Chr{1} at position {2}.".format(
+                        rsid, rsid_dict["chrom"], rsid_dict["location"]
+                    )
+                )
                 continue
             print("Building summary section for {0}.".format(rsid))
-            csv_writer.writerow(["rs{0}".format(rsid), "Chr{0}:{1}".format(
-                rsid_dict["chrom"], rsid_dict["location"]), "", "", "", ""])
+            csv_writer.writerow(
+                [
+                    "rs{0}".format(rsid),
+                    "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
+                    "",
+                    "",
+                    "",
+                    "",
+                ]
+            )
 
             total_gt = 0
             for gt in rsid_dict["genotypes"].keys():
@@ -634,20 +853,32 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
 
             gt_rows_dict = {}
             for gt in rsid_dict["genotypes"].keys():
-                gt_rows_dict[gt] = [gt, "", "", "{0} ({1}%)".format(rsid_dict["genotypes"][gt], round(
-                    (rsid_dict["genotypes"][gt]*100/total_gt), 2)), "0 (0%)", ""]
+                gt_rows_dict[gt] = [
+                    gt,
+                    "",
+                    "",
+                    "{0} ({1}%)".format(
+                        rsid_dict["genotypes"][gt],
+                        round((rsid_dict["genotypes"][gt] * 100 / total_gt), 2),
+                    ),
+                    "0 (0%)",
+                    "",
+                ]
             for c_gt in rsid_dict["control_genotypes"]:
-                if not c_gt in gt_rows_dict:
+                if c_gt not in gt_rows_dict:
                     gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
-                gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(rsid_dict["control_genotypes"][c_gt], round(
-                    (rsid_dict["control_genotypes"][c_gt]*100/total_ctrl_gt), 2))
+                gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(
+                    rsid_dict["control_genotypes"][c_gt],
+                    round(
+                        (rsid_dict["control_genotypes"][c_gt] * 100 / total_ctrl_gt), 2
+                    ),
+                )
             gt_row_keys = list(gt_rows_dict.keys())
             for i in range(len(gt_row_keys)):
                 row = gt_rows_dict[gt_row_keys[i]]
-                if (i == 0):
-                    row[2] = rsid_dict["consequences"].split(
-                        ", ")[0].replace("_", " ")
-                elif (i == len(gt_row_keys) - 1):
+                if i == 0:
+                    row[2] = rsid_dict["consequences"].split(", ")[0].replace("_", " ")
+                elif i == len(gt_row_keys) - 1:
                     row[5] = rsid_dict["gt_pval"]
                 csv_writer.writerow(row)
 
@@ -658,35 +889,45 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
 
             total_c_alleles = 0
             for c_allele_count in rsid_dict["control_alleles"].keys():
-                if (c_allele_count == "major" or c_allele_count == "minor"):
+                if c_allele_count == "major" or c_allele_count == "minor":
                     continue
                 total_c_alleles += rsid_dict["control_alleles"][c_allele_count]
 
             allele_rows_dict = {}
             for allele in rsid_dict["alleles"].keys():
                 allele_count = rsid_dict["alleles"][allele]
-                allele_rows_dict[allele] = [allele, "", "", "{0} ({1}%)".format(
-                    allele_count, round(allele_count * 100 / total_alleles, 2)), "0 (0%)", ""]
+                allele_rows_dict[allele] = [
+                    allele,
+                    "",
+                    "",
+                    "{0} ({1}%)".format(
+                        allele_count, round(allele_count * 100 / total_alleles, 2)
+                    ),
+                    "0 (0%)",
+                    "",
+                ]
             for c_allele in rsid_dict["control_alleles"].keys():
-                if (c_allele == "major" or c_allele == "minor"):
+                if c_allele == "major" or c_allele == "minor":
                     continue
                 c_allele_count = rsid_dict["control_alleles"][c_allele]
-                if not c_allele in allele_rows_dict:
-                    allele_rows_dict[c_allele] = [
-                        c_allele, "", "", "0 (0%)", "", ""]
+                if c_allele not in allele_rows_dict:
+                    allele_rows_dict[c_allele] = [c_allele, "", "", "0 (0%)", "", ""]
                 allele_rows_dict[c_allele][4] = "{0} ({1}%)".format(
-                    c_allele_count, round(c_allele_count * 100 / total_c_alleles, 2))
+                    c_allele_count, round(c_allele_count * 100 / total_c_alleles, 2)
+                )
                 if c_allele == rsid_dict["control_alleles"]["minor"]["allele"]:
                     allele_rows_dict[c_allele][0] += " (MAF)"
 
             allele_order_dict = {}
             for inc_allele in allele_rows_dict.keys():
-                count = re.search("(\d+) \(\d+\.?\d*%\)",
-                                  allele_rows_dict[inc_allele][3]).group(1)
+                count = re.search(
+                    r"(\d+) \(\d+\.?\d*%\)", allele_rows_dict[inc_allele][3]
+                ).group(1)
                 count = int(count)
                 allele_order_dict[inc_allele] = count
             ordered_alleles = sorted(
-                list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d])
+                list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
+            )
             allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["allele_pval"]
             for allele in ordered_alleles:
                 csv_writer.writerow(allele_rows_dict[allele])
@@ -699,27 +940,38 @@ if __name__ == "__main__":
         if not os.path.isdir("./intermediate"):
             os.mkdir("./intermediate")
         for input_file in os.listdir("./input"):
-            if (os.path.splitext(input_file)[1] != ".vcf"):
+            if os.path.splitext(input_file)[1] != ".vcf":
                 continue
-            qc_out = filter_qc(os.path.join(
-                "./input", input_file), "./intermediate", 20)
+            qc_out = filter_qc(
+                os.path.join("./input", input_file), "./intermediate", 20
+            )
             snv_out = filter_for_snv(qc_out, "./intermediate")
-            dp_out = prioritize_high_coverage(
-                snv_out, "./intermediate", 30, 10)
+            dp_out = prioritize_high_coverage(snv_out, "./intermediate", 30, 10)
             pos_out = shift_position_by_annotation(dp_out, "./intermediate")
             chrom_fetch_out = fetch_chromosomes(
-                pos_out, "./intermediate", "yh.deng@mail.utoronto.ca")
+                pos_out, "./intermediate", "yh.deng@mail.utoronto.ca"
+            )
             fetch_rsid_out = fetch_rsid_and_consequence(
-                chrom_fetch_out, "./output", "yh.deng@mail.utoronto.ca")
+                chrom_fetch_out, "./output", "yh.deng@mail.utoronto.ca"
+            )
         summary_dict_loc = "summary_dictionary.json"
-        generate_summary_count_dict(
-            "./output", "./intermediate/summary_count.json")
-        calc_allele_counts("./intermediate/summary_count.json",
-                           "./intermediate/summary_with_allele_counts.json")
+        generate_summary_count_dict("./output", "./intermediate/summary_count.json")
+        calc_allele_counts(
+            "./intermediate/summary_count.json",
+            "./intermediate/summary_with_allele_counts.json",
+        )
         fetch_1kgenome_counts(
-            "./intermediate/summary_with_allele_counts.json", "./intermediate/summary_with_1kgenome.json", "1000GENOMES:phase_3:GBR")
+            "./intermediate/summary_with_allele_counts.json",
+            "./intermediate/summary_with_1kgenome.json",
+            "1000GENOMES:phase_3:GBR",
+        )
         fetch_1kgenome_alleles(
-            "./intermediate/summary_with_1kgenome.json", "./intermediate/summary_with_1kgenome_alleles.json", "1000GENOMES:phase_3:GBR")
+            "./intermediate/summary_with_1kgenome.json",
+            "./intermediate/summary_with_1kgenome_alleles.json",
+            "1000GENOMES:phase_3:GBR",
+        )
         fishers_exact_test(
-            "./intermediate/summary_with_1kgenome_alleles.json", "./output/summary_dict.json")
+            "./intermediate/summary_with_1kgenome_alleles.json",
+            "./output/summary_dict.json",
+        )
         convert_to_csv("./output/summary_dict.json", "summary.csv")

@@ -8,5 +8,6 @@
         "retmax",
         "rsid",
         "vcfpy"
-    ]
+    ],
+    "python.formatting.provider": "black"
 }
