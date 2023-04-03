@@ -299,3 +299,6 @@ key.txt
 workspace/**
 **/output/**
 envs
+vcfs_in
+input
+output

@@ -1,4 +1,4 @@
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 import csv
 import json
 from logging import error
@@ -86,19 +86,15 @@ def prioritize_high_coverage(vcf_file_path: str, output_dir: str, high: 30, low:
             lowCoverageRecords.append(record)
     if highCoverageCount == 0:
         print(
-            'High coverage filter of {0} results in no results. Using low filter of '
-            '"{1}" or greater.'.format(
-                high, low
-            )
+            "High coverage filter of {0} results in no results. Using low filter of "
+            '"{1}" or greater.'.format(high, low)
         )
         for lowCoverageRecord in lowCoverageRecords:
             vcf_writer.write_record(lowCoverageRecord)
         if len(lowCoverageRecords):
             print(
                 'NOTICE: VCF file "{0}" had no variances with '
-                'coverage of {1} or more.'.format(
-                    os.path.basename(vcf_file_path), low
-                )
+                "coverage of {1} or more.".format(os.path.basename(vcf_file_path), low)
             )
     vcf_reader.close()
     vcf_writer.close()
@@ -169,7 +165,7 @@ def shift_position_by_annotation(vcf_file_path: str, output_dir: str):
         if gene_pos[0] == "c":
             print(
                 '"{0}" is using complements on reference {1} with variant at {2}. '
-                'Calculating complement instead.'.format(
+                "Calculating complement instead.".format(
                     os.path.basename(vcf_file_path), record.CHROM, record.POS
                 )
             )
@@ -472,13 +468,11 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
 
 
 def fetch_1kgenome_counts(
-    summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str
+    summary_dict_loc: str, summary_dict_out: str, population_code: str
 ):
     print(
-        'Fetching 1K Genome population genetics for summary'
-        ' dictionary at "{0}".'.format(
-            os.path.basename(summary_dict_loc)
-        )
+        "Fetching 1K Genome population genetics for summary"
+        ' dictionary at "{0}".'.format(os.path.basename(summary_dict_loc))
     )
     if os.path.isfile(summary_dict_out):
         print('Skipping as "{0}" exists already.'.format(summary_dict_out))
@@ -489,191 +483,70 @@ def fetch_1kgenome_counts(
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
-    var_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?" + \
-        r"content-type=application/json;population_genotypes=1"
+
+    variant_data_url = r"https://rest.ensembl.org/variation/human/rs{rsid}?"
+    +r"content-type=application/json;pops=1;genotypes=1"
+    population_data_url = r"https://rest.ensembl.org/info/variation/populations/human/"
+    +r"{pop_code}?content-type=application/json"
+
+    allele_majority = {
+        "male": {
+            "major": {"count": None, "freq": None, "allele": None},
+            "minor": {"count": None, "freq": None, "allele": None},
+        },
+        "female": {
+            "major": {"count": None, "freq": None, "allele": None},
+            "minor": {"count": None, "freq": None, "allele": None},
+        },
+    }
+
     for rsid in summary_snps.keys():
-        control_gt_dict = {}
-        summary_snps[rsid]["control_genotypes"] = control_gt_dict
-        rsid = rsid.replace("\n", "")
-        rsid = rsid.replace(" ", "")
-        print("Getting population genotypes for {0}...".format(rsid))
-        resp_json = None
-        for i in range(3):
-            if resp_json is not None:
-                print("Data fetched successfully.")
-                break
-            try:
-                response = requests.get(var_url.format(rsID=rsid), timeout=30)
-                resp_json = response.json()
-            except Exception:
-                print(
-                    "Failed to retrieve valid population genotype data for {0}. Waiting"
-                    " 5 seconds and retrying...".format(
-                        rsid
-                    )
-                )
-                sleep(5)
-        if (resp_json) is None:
-            error("NOTICE: Could not retrieve useable data. Aborting.")
-            exit(1)
+        variant_response = requests.get(variant_data_url.format(rsid)).json()
+        population_response = requests.get(
+            population_data_url.format(population_code)
+        ).json()
+        pop_samples = set()
+        for pop_sample in population_response[0]["individuals"]:
+            gender = pop_sample["gender"]
+            name = pop_sample["name"]
+            pop_samples.add((name, gender))
 
-        if (
-            "population_genotypes" in resp_json
-            and len(resp_json["population_genotypes"]) > 0
-        ):
-            pop_found = False
-            for genotype_data in resp_json["population_genotypes"]:
-                if re.match(population_identifier_regex, genotype_data["population"]):
-                    pop_found = True
-                    gt = genotype_data["genotype"]
-                    if len(gt) > 1:
-                        gt_count = genotype_data["count"]
-                        if gt in control_gt_dict:
-                            error("Duplicate genotype counts detected.")
-                            exit(1)
-                        gt = gt.split("|")
-                        gt = sorted(gt)
-                        gt = gt[0] + "|" + gt[1]
-                        control_gt_dict[gt] = gt_count
-                    else:
-                        print(
-                            "Skipping non-diploid data on "
-                            "{0} on genotype of {1}".format(
-                                rsid, gt
-                            )
-                        )
-            if not pop_found:
-                print(
-                    "NOTICE: Could not find population satisfying regex"
-                    " {1} data for {0}.".format(
-                        rsid, population_identifier_regex
-                    )
-                )
-                control_gt_dict[
-                    "Error"
-                ] = "No population satisfying regex {0} found ({1}, at {2}).".format(
-                    population_identifier_regex,
-                    summary_snps[rsid]["chrom"],
-                    summary_snps[rsid]["location"],
-                )
-        else:
-            print("NOTICE: Could not find any population data for {0}.".format(rsid))
-            control_gt_dict[
-                "Error"
-            ] = "No population data found for {0} ({1}, at {2}).".format(
-                rsid, summary_snps[rsid]["chrom"], summary_snps[rsid]["location"]
-            )
-    with open(summary_dict_out, "w") as dict_out:
-        json.dump(summary_dict, dict_out, indent=4)
+        results = defaultdict(lambda: defaultdict({}))
+        for genotype_data in variant_response["genotypes"]:
+            genotype = genotype_data["genotype"]
+            sample = genotype_data["sample"]
+            gender = genotype_data["gender"]
+            if sample not in pop_samples:
+                continue
+            if genotype in results[gender]["gt"]:
+                results[gender]["gt"][genotype] += 1
+            else:
+                results[gender]["gt"][genotype] = 1
+            if genotype in results["total"]["gt"]:
+                results["total"]["gt"][genotype] += 1
+            else:
+                results["total"]["gt"][genotype] = 1
 
+            allele_data_gendered = allele_majority[gender]
+            alleles = genotype.split("|")
+            for allele in alleles:
+                if allele not in results[gender]["allele"]:
+                    results[gender]["allele"][allele] = 0
+                results[gender]["allele"][allele] += 1
+                if results[gender]["allele"][allele] > allele_data_gendered["major"]:
+                    allele_data_gendered["minor"] = allele_data_gendered["major"].copy()
+                    allele_data_gendered["major"]["count"] = results[gender]["allele"][
+                        allele
+                    ]
+                    allele_data_gendered["major"]["allele"] = allele
+                elif results[gender]["allele"][allele] > allele_data_gendered["minor"]:
+                    allele_data_gendered["minor"]["count"] = results[gender]["allele"][
+                        allele
+                    ]
+                    allele_data_gendered["minor"]["allele"] = allele
+        # TODO merge results and allele_majority.
+        summary_snps[rsid]["control"] = results
 
-def fetch_1kgenome_alleles(
-    summary_dict_loc: str, summary_dict_out: str, population_identifier_regex: str
-):
-    print("Fetching 1k Genome alleles.")
-    if os.path.isfile(summary_dict_out):
-        print('Skipping as "{0}" exists already.'.format(summary_dict_out))
-        return
-    summary_snps = {}
-    summary_dict = {}
-    with open(summary_dict_loc) as json_data:
-        summary_dict = json.load(json_data)
-        summary_snps = summary_dict["snps"]
-    req_url = r"https://rest.ensembl.org/variation/human/rs{rsID}?" + \
-        r"content-type=application/json;pops=1"
-    for rsid in summary_snps.keys():
-        rsid_dict = summary_snps[rsid]
-        control_alleles_dict = {
-            "major": {
-                "count": None,
-                "freq": None,
-                "allele": None,
-            },
-            "minor": {
-                "count": None,
-                "freq": None,
-                "allele": None,
-            },
-        }
-        rsid_dict["control_alleles"] = control_alleles_dict
-        print("Getting MAF for {0}...".format(rsid))
-        response_json = None
-        for i in range(3):
-            if response_json is not None:
-                print("Data fetched successfully.")
-                break
-            try:
-                response = requests.get(req_url.format(rsID=rsid), timeout=30)
-                response_json = response.json()
-            except Exception:
-                print(
-                    "Failed to retrieve valid population genotype data for {0}. "
-                    "Waiting 5 seconds and retrying...".format(
-                        rsid
-                    )
-                )
-                sleep(5)
-        if response_json is None:
-            error("NOTICE: Could not retrieve useable data. Aborting.")
-            exit(1)
-        if "populations" in response_json:
-            found_matching_pop = False
-            for pop in response_json["populations"]:
-                if re.match(population_identifier_regex, pop["population"]):
-                    found_matching_pop = True
-                    control_alleles_dict[pop["allele"].upper()] = pop["allele_count"]
-                    if (
-                        control_alleles_dict["major"]["count"] is None
-                        or pop["allele_count"] > control_alleles_dict["major"]["count"]
-                    ):
-                        control_alleles_dict["minor"] = control_alleles_dict[
-                            "major"
-                        ].copy()
-                        control_alleles_dict["major"]["allele"] = pop["allele"]
-                        control_alleles_dict["major"]["count"] = pop["allele_count"]
-                        control_alleles_dict["major"]["freq"] = pop["frequency"]
-                        print(
-                            "Found new major allele {0} with count of {1}.".format(
-                                control_alleles_dict["major"]["allele"],
-                                control_alleles_dict["major"]["count"],
-                            )
-                        )
-                        print(
-                            "Minor allele now {0} with count of {1}.".format(
-                                control_alleles_dict["minor"]["allele"],
-                                control_alleles_dict["minor"]["count"],
-                            )
-                        )
-                    elif (
-                        control_alleles_dict["minor"]["count"] is None
-                        or pop["allele_count"] > control_alleles_dict["minor"]["count"]
-                    ):
-                        control_alleles_dict["minor"]["allele"] = pop["allele"]
-                        control_alleles_dict["minor"]["count"] = pop["allele_count"]
-                        control_alleles_dict["minor"]["freq"] = pop["frequency"]
-                        print(
-                            "Found new minor allele {0} with count of {1}.".format(
-                                control_alleles_dict["minor"]["allele"],
-                                control_alleles_dict["minor"]["count"],
-                            )
-                        )
-            if not found_matching_pop:
-                print(
-                    "NOTICE: No matching population data for "
-                    "{0} with regex {1}.".format(
-                        rsid, population_identifier_regex
-                    )
-                )
-                control_alleles_dict["minor"]["Error"] = "No matching population."
-                control_alleles_dict["major"]["Error"] = "No matching population."
-        else:
-            print(
-                "NOTICE: No population data for {0} with regex {1}.".format(
-                    rsid, population_identifier_regex
-                )
-            )
-            control_alleles_dict["minor"]["Error"] = "No population data."
-            control_alleles_dict["major"]["Error"] = "No population data."
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
@@ -738,9 +611,7 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             if ncols == 2:
                 print(
                     "Performing Fisher's exact test for genotypes with "
-                    "{0}x{1} table.".format(
-                        nrows, ncols
-                    )
+                    "{0}x{1} table.".format(nrows, ncols)
                 )
                 p = fisher_exact(cont_table)[1]
             else:
