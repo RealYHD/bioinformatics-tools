@@ -364,7 +364,9 @@ def fetch_rsid_and_consequence(vcf_file_path: str, output_dir: str, contact_emai
     return output_path
 
 
-def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
+def generate_summary_count_dict(
+    vcf_input_dir: str, patient_sexes: str, summary_dict_out: str
+):
     summary_snps = {}
     summary_dict = {"snps": summary_snps}
     print(
@@ -376,6 +378,18 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
         print('Skipping as "{0}" exists already.'.format(summary_dict_out))
         return
 
+    sample_genders = {}
+    with open(patient_sexes, "r") as patient_sex_fd:
+        csv_reader = csv.reader(patient_sex_fd)
+        header = None
+        for row in csv_reader:
+            if header is None:
+                index_of_sample_title = row.index("sample")
+                index_of_gender = row.index("sex")
+                continue
+            sample_genders[row[index_of_sample_title]] = (
+                "m" if row[index_of_gender] else "f"
+            )
     for input_file in os.listdir(vcf_input_dir):
         if os.path.splitext(input_file)[1] != ".vcf":
             continue
@@ -410,6 +424,8 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     "chrom": record.INFO["Hg38_Chr"],
                     "location": record.INFO["SNP_LOC"],
                     "consequences": record.INFO["CSQ"],
+                    "male": defaultdict(dict),
+                    "female": defaultdict(dict),
                 }
 
             for c in record.calls:
@@ -419,6 +435,9 @@ def generate_summary_count_dict(vcf_input_dir: str, summary_dict_out: str):
                     gt[1] = complements[gt[1]]
                 gt = sorted(gt)
                 gt_key = gt[0] + "|" + gt[1]
+                if gt_key not in summary_snps[rsid]["genotypes"]:
+                    summary_snps[rsid]["genotypes"][gt_key] = 0
+                summary_snps[rsid]["genotypes"][gt_key] += 1
                 if gt_key not in summary_snps[rsid]["genotypes"]:
                     summary_snps[rsid]["genotypes"][gt_key] = 0
                 summary_snps[rsid]["genotypes"][gt_key] += 1
@@ -518,14 +537,15 @@ def fetch_1kgenome_counts(
             gender = genotype_data["gender"]
             if sample not in pop_samples:
                 continue
+
             if genotype in results[gender]["gt"]:
                 results[gender]["gt"][genotype] += 1
             else:
                 results[gender]["gt"][genotype] = 1
-            if genotype in results["total"]["gt"]:
-                results["total"]["gt"][genotype] += 1
+            if genotype in results["gt"]:
+                results["gt"][genotype] += 1
             else:
-                results["total"]["gt"][genotype] = 1
+                results["gt"][genotype] = 1
 
             allele_data_gendered = allele_majority[gender]
             alleles = genotype.split("|")
@@ -533,17 +553,39 @@ def fetch_1kgenome_counts(
                 if allele not in results[gender]["allele"]:
                     results[gender]["allele"][allele] = 0
                 results[gender]["allele"][allele] += 1
-                if results[gender]["allele"][allele] > allele_data_gendered["major"]:
+                if (
+                    results[gender]["allele"][allele] > allele_data_gendered["major"]
+                    or allele_data_gendered["major"] is None
+                ):
                     allele_data_gendered["minor"] = allele_data_gendered["major"].copy()
                     allele_data_gendered["major"]["count"] = results[gender]["allele"][
                         allele
                     ]
                     allele_data_gendered["major"]["allele"] = allele
-                elif results[gender]["allele"][allele] > allele_data_gendered["minor"]:
+                elif (
+                    results[gender]["allele"][allele] > allele_data_gendered["minor"]
+                    or allele_data_gendered["major"] is None
+                ):
                     allele_data_gendered["minor"]["count"] = results[gender]["allele"][
                         allele
                     ]
                     allele_data_gendered["minor"]["allele"] = allele
+                if allele not in results["allele"]:
+                    results["allele"][allele] = 0
+                results["allele"][allele] += 1
+                if (
+                    results["allele"][allele] > allele_majority["major"]
+                    or allele_majority["major"] is None
+                ):
+                    allele_majority["minor"] = allele_majority["minor"].copy()
+                    allele_majority["major"]["count"] = results["allele"][allele]
+                    allele_majority["major"]["allele"] = allele
+                elif (
+                    results["allele"][allele] > allele_majority["minor"]
+                    or allele_majority["minor"] is None
+                ):
+                    allele_majority["minor"]["count"] = results["allele"][allele]
+                    allele_majority["minor"]["allele"] = allele
         # TODO merge results and allele_majority.
         summary_snps[rsid]["control"] = results
 
