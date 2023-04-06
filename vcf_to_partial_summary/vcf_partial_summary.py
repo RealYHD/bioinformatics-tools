@@ -395,11 +395,21 @@ def generate_summary_count_dict(
             sample_genders[row[index_of_sample_title]] = (
                 "male" if row[index_of_gender] else "female"
             )
+
+    male_samples_used = set()
+    female_samples_used = set()
     for input_file in os.listdir(vcf_input_dir):
         if os.path.splitext(input_file)[1] != ".vcf":
             continue
+        sample_id = re.match(
+            r"(.+)-qc-snv-dp-snp_loc-hg38_chr-rsid\.vcf", os.path.basename(input_file)
+        ).group(1)
         vcf_file_path = os.path.join(vcf_input_dir, input_file)
         vcf_reader = vcfpy.Reader.from_path(vcf_file_path)
+        if sample_genders[sample_id] == "male":
+            male_samples_used.add(sample_id)
+        else:
+            female_samples_used.add(sample_id)
         for record in vcf_reader:
             if "rsID" not in record.INFO:
                 print(
@@ -429,8 +439,8 @@ def generate_summary_count_dict(
                     "chrom": record.INFO["Hg38_Chr"],
                     "location": record.INFO["SNP_LOC"],
                     "consequences": record.INFO["CSQ"],
-                    "male": defaultdict(dict),
-                    "female": defaultdict(dict),
+                    "male": {"genotypes": {}},
+                    "female": {"genotypes": {}},
                 }
 
             for c in record.calls:
@@ -443,12 +453,19 @@ def generate_summary_count_dict(
                 if gt_key not in summary_snps[rsid]["genotypes"]:
                     summary_snps[rsid]["genotypes"][gt_key] = 0
                 summary_snps[rsid]["genotypes"][gt_key] += 1
-                if gt_key not in summary_snps[rsid]["genotypes"]:
-                    summary_snps[rsid]["genotypes"][gt_key] = 0
-                summary_snps[rsid]["genotypes"][gt_key] += 1
+                if (
+                    gt_key
+                    not in summary_snps[rsid][sample_genders[sample_id]]["genotypes"]
+                ):
+                    summary_snps[rsid][sample_genders[sample_id]]["genotypes"][
+                        gt_key
+                    ] = 0
+                summary_snps[rsid][sample_genders[sample_id]]["genotypes"][gt_key] += 1
 
     vcf_reader.close()
     patient_count = len(os.listdir(vcf_input_dir))
+    male_count = len(male_samples_used)
+    female_count = len(female_samples_used)
     for rsid in summary_snps.keys():
         rsid_dict = summary_snps[rsid]
         total_mut = 0
@@ -457,6 +474,20 @@ def generate_summary_count_dict(
         rsid_dict["genotypes"][rsid_dict["ref"] + "|" + rsid_dict["ref"]] = (
             patient_count - total_mut
         )
+        rsid_dict = summary_snps[rsid]["male"]
+        total_mut = 0
+        for gt in rsid_dict["genotypes"].keys():
+            total_mut += rsid_dict["genotypes"][gt]
+        rsid_dict["genotypes"][
+            summary_snps[rsid]["ref"] + "|" + summary_snps[rsid]["ref"]
+        ] = (male_count - total_mut)
+        rsid_dict = summary_snps[rsid]["female"]
+        total_mut = 0
+        for gt in rsid_dict["genotypes"].keys():
+            total_mut += rsid_dict["genotypes"][gt]
+        rsid_dict["genotypes"][
+            summary_snps[rsid]["ref"] + "|" + summary_snps[rsid]["ref"]
+        ] = (female_count - total_mut)
 
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
@@ -487,6 +518,27 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
                 if allele not in alleles_dict:
                     alleles_dict[allele] = 0
                 alleles_dict[allele] += genotypes[genotype]
+        rsid_dict = summary_snps[rsid]["male"]
+        genotypes = rsid_dict["genotypes"]
+        alleles_dict = {}
+        rsid_dict["alleles"] = alleles_dict
+        for genotype in genotypes.keys():
+            alleles = genotype.split("|")
+            for allele in alleles:
+                if allele not in alleles_dict:
+                    alleles_dict[allele] = 0
+                alleles_dict[allele] += genotypes[genotype]
+        rsid_dict = summary_snps[rsid]["female"]
+        genotypes = rsid_dict["genotypes"]
+        alleles_dict = {}
+        rsid_dict["alleles"] = alleles_dict
+        for genotype in genotypes.keys():
+            alleles = genotype.split("|")
+            for allele in alleles:
+                if allele not in alleles_dict:
+                    alleles_dict[allele] = 0
+                alleles_dict[allele] += genotypes[genotype]
+
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
