@@ -381,14 +381,19 @@ def generate_summary_count_dict(
     sample_genders = {}
     with open(patient_sexes, "r") as patient_sex_fd:
         csv_reader = csv.reader(patient_sex_fd)
-        header = None
+        index_of_sample_title = None
+        index_of_gender = None
         for row in csv_reader:
-            if header is None:
+            if index_of_sample_title is None and index_of_gender is None:
                 index_of_sample_title = row.index("sample")
                 index_of_gender = row.index("sex")
                 continue
+            if row[index_of_sample_title] in sample_genders and sample_genders[
+                row[index_of_sample_title]
+            ] != ("male" if row[index_of_gender] else "female"):
+                raise Exception("Two different genders for same sample ID detected.")
             sample_genders[row[index_of_sample_title]] = (
-                "m" if row[index_of_gender] else "f"
+                "male" if row[index_of_gender] else "female"
             )
     for input_file in os.listdir(vcf_input_dir):
         if os.path.splitext(input_file)[1] != ".vcf":
@@ -868,7 +873,9 @@ if __name__ == "__main__":
                 chrom_fetch_out, "./output", "yh.deng@mail.utoronto.ca"
             )
         summary_dict_loc = "summary_dictionary.json"
-        generate_summary_count_dict("./output", "./intermediate/summary_count.json")
+        generate_summary_count_dict(
+            "./output", "gender_coding.csv", "./intermediate/summary_count.json"
+        )
         calc_allele_counts(
             "./intermediate/summary_count.json",
             "./intermediate/summary_with_allele_counts.json",
@@ -876,11 +883,6 @@ if __name__ == "__main__":
         fetch_1kgenome_counts(
             "./intermediate/summary_with_allele_counts.json",
             "./intermediate/summary_with_1kgenome.json",
-            "1000GENOMES:phase_3:GBR",
-        )
-        fetch_1kgenome_alleles(
-            "./intermediate/summary_with_1kgenome.json",
-            "./intermediate/summary_with_1kgenome_alleles.json",
             "1000GENOMES:phase_3:GBR",
         )
         fishers_exact_test(
