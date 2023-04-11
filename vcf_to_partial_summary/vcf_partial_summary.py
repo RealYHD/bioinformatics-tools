@@ -511,33 +511,74 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
         rsid_dict = summary_snps[rsid]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
-        rsid_dict["alleles"] = alleles_dict
+        allele_majority = {
+            "major": {"count": None, "allele": None},
+            "minor": {"count": None, "allele": None},
+        }
+        rsid_dict = {"alleles": {"counts": alleles_dict}}
+        rsid_dict["alleles"]["majority"] = allele_majority
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
             for allele in alleles:
                 if allele not in alleles_dict:
                     alleles_dict[allele] = 0
                 alleles_dict[allele] += genotypes[genotype]
+        sorted_alleles = sorted(
+            rsid_dict["alleles"]["counts"].items(), key=lambda v: v[1], reverse=True
+        )
+        allele_majority["major"]["allele"] = sorted_alleles[0][0]
+        allele_majority["major"]["count"] = sorted_alleles[0][1]
+        if len(sorted_alleles) > 1:
+            allele_majority["minor"]["allele"] = sorted_alleles[1][0]
+            allele_majority["minor"]["count"] = sorted_alleles[1][1]
+
         rsid_dict = summary_snps[rsid]["male"]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
-        rsid_dict["alleles"] = alleles_dict
+        allele_majority = {
+            "major": {"count": None, "allele": None},
+            "minor": {"count": None, "allele": None},
+        }
+        rsid_dict = {"alleles": {"counts": alleles_dict}}
+        rsid_dict["alleles"]["majority"] = allele_majority
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
             for allele in alleles:
                 if allele not in alleles_dict:
                     alleles_dict[allele] = 0
                 alleles_dict[allele] += genotypes[genotype]
+        sorted_alleles = sorted(
+            rsid_dict["alleles"]["counts"].items(), key=lambda v: v[1], reverse=True
+        )
+        allele_majority["major"]["allele"] = sorted_alleles[0][0]
+        allele_majority["major"]["count"] = sorted_alleles[0][1]
+        if len(sorted_alleles) > 1:
+            allele_majority["minor"]["allele"] = sorted_alleles[1][0]
+            allele_majority["minor"]["count"] = sorted_alleles[1][1]
+
         rsid_dict = summary_snps[rsid]["female"]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
-        rsid_dict["alleles"] = alleles_dict
+        allele_majority = {
+            "major": {"count": None, "allele": None},
+            "minor": {"count": None, "allele": None},
+        }
+        rsid_dict = {"alleles": {"counts": alleles_dict}}
+        rsid_dict["alleles"]["majority"] = allele_majority
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
             for allele in alleles:
                 if allele not in alleles_dict:
                     alleles_dict[allele] = 0
                 alleles_dict[allele] += genotypes[genotype]
+        sorted_alleles = sorted(
+            rsid_dict["alleles"]["counts"].items(), key=lambda v: v[1], reverse=True
+        )
+        allele_majority["major"]["allele"] = sorted_alleles[0][0]
+        allele_majority["major"]["count"] = sorted_alleles[0][1]
+        if len(sorted_alleles) > 1:
+            allele_majority["minor"]["allele"] = sorted_alleles[1][0]
+            allele_majority["minor"]["count"] = sorted_alleles[1][1]
 
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
@@ -560,10 +601,14 @@ def fetch_1kgenome_counts(
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
 
-    variant_data_url = r"https://rest.ensembl.org/variation/human/rs{rsid}?"
-    +r"content-type=application/json;pops=1;genotypes=1"
-    population_data_url = r"https://rest.ensembl.org/info/variation/populations/human/"
-    +r"{pop_code}?content-type=application/json"
+    variant_data_url = (
+        r"https://rest.ensembl.org/variation/human/rs{rsid}?"
+        + r"content-type=application/json;pops=1;genotypes=1"
+    )
+    population_data_url = (
+        r"https://rest.ensembl.org/info/variation/populations/human/{pop_code}?"
+        + r"content-type=application/json"
+    )
 
     allele_majority = {
         "male": {
@@ -574,25 +619,31 @@ def fetch_1kgenome_counts(
             "major": {"count": None, "freq": None, "allele": None},
             "minor": {"count": None, "freq": None, "allele": None},
         },
+        "major": {"count": None, "freq": None, "allele": None},
+        "minor": {"count": None, "freq": None, "allele": None},
     }
 
     for rsid in summary_snps.keys():
-        variant_response = requests.get(variant_data_url.format(rsid)).json()
+        variant_response = requests.get(variant_data_url.format(rsid=rsid)).json()
         population_response = requests.get(
-            population_data_url.format(population_code)
+            population_data_url.format(pop_code=population_code)
         ).json()
-        pop_samples = set()
+        sample_gender_map = {}
+        if len(population_response) > 1:
+            print("Warning, unused data in population response...")
         for pop_sample in population_response[0]["individuals"]:
             gender = pop_sample["gender"]
             name = pop_sample["name"]
-            pop_samples.add((name, gender))
+            if name in sample_gender_map:
+                raise Exception("Sample name duplicate in sample gender.")
+            sample_gender_map[name] = gender
 
-        results = defaultdict(lambda: defaultdict({}))
+        results = defaultdict(lambda: defaultdict(dict))
         for genotype_data in variant_response["genotypes"]:
             genotype = genotype_data["genotype"]
             sample = genotype_data["sample"]
-            gender = genotype_data["gender"]
-            if sample not in pop_samples:
+            gender = genotype_data["gender"].lower()
+            if sample not in sample_gender_map:
                 continue
 
             if genotype in results[gender]["gt"]:
@@ -611,7 +662,9 @@ def fetch_1kgenome_counts(
                     results[gender]["allele"][allele] = 0
                 results[gender]["allele"][allele] += 1
                 if (
-                    results[gender]["allele"][allele] > allele_data_gendered["major"]
+                    allele_data_gendered["major"]["count"] is None
+                    or results[gender]["allele"][allele]
+                    > allele_data_gendered["major"]["count"]
                     or allele_data_gendered["major"] is None
                 ):
                     allele_data_gendered["minor"] = allele_data_gendered["major"].copy()
@@ -620,7 +673,9 @@ def fetch_1kgenome_counts(
                     ]
                     allele_data_gendered["major"]["allele"] = allele
                 elif (
-                    results[gender]["allele"][allele] > allele_data_gendered["minor"]
+                    allele_data_gendered["minor"]["count"] is None
+                    or results[gender]["allele"][allele]
+                    > allele_data_gendered["minor"]["count"]
                     or allele_data_gendered["major"] is None
                 ):
                     allele_data_gendered["minor"]["count"] = results[gender]["allele"][
@@ -631,20 +686,21 @@ def fetch_1kgenome_counts(
                     results["allele"][allele] = 0
                 results["allele"][allele] += 1
                 if (
-                    results["allele"][allele] > allele_majority["major"]
-                    or allele_majority["major"] is None
+                    allele_majority["major"]["count"] is None
+                    or results["allele"][allele] > allele_majority["major"]["count"]
                 ):
                     allele_majority["minor"] = allele_majority["minor"].copy()
                     allele_majority["major"]["count"] = results["allele"][allele]
                     allele_majority["major"]["allele"] = allele
                 elif (
-                    results["allele"][allele] > allele_majority["minor"]
-                    or allele_majority["minor"] is None
+                    allele_majority["minor"]["count"] is None
+                    or results["allele"][allele] > allele_majority["minor"]["count"]
                 ):
                     allele_majority["minor"]["count"] = results["allele"][allele]
                     allele_majority["minor"]["allele"] = allele
         # TODO merge results and allele_majority.
         summary_snps[rsid]["control"] = results
+        summary_snps[rsid]["control"]["majority"] = allele_majority
 
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
@@ -667,7 +723,7 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
 
     for rsid in summary_snps.keys():
         rsid_dict = summary_snps[rsid]
-        if "Error" not in rsid_dict["control_genotypes"]:
+        if "Error" not in rsid_dict["control"]["gt"]:
             print("Calculating P-value of {0}.".format(rsid))
             columns = [
                 "A|A",
@@ -686,15 +742,15 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             )
             allele_ind = 0
             for gt in columns:
-                if gt in rsid_dict["control_genotypes"] or gt in rsid_dict["genotypes"]:
+                if gt in rsid_dict["control"]["gt"] or gt in rsid_dict["genotypes"]:
                     cont_table[0, allele_ind] = (
                         rsid_dict["genotypes"][gt]
                         if gt in rsid_dict["genotypes"]
                         else 0
                     )
                     cont_table[1, allele_ind] = (
-                        rsid_dict["control_genotypes"][gt]
-                        if gt in rsid_dict["control_genotypes"]
+                        rsid_dict["control"]["gt"][gt]
+                        if gt in rsid_dict["control"]["gt"]
                         else 0
                     )
                     allele_ind += 1
@@ -722,6 +778,7 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
         else:
             print("NOTICE: Missing control genotype data. Skipping.")
             rsid_dict["gt_pval"] = "Missing control genotype data."
+        # TODO ADD GENDERED DATA PROCESSING
         if "Error" not in rsid_dict["control_alleles"]["major"]:
             columns = ["A", "C", "G", "T"]
             cont_table = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
@@ -793,7 +850,7 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
             rsid_dict = summary_snps[rsid]
             if rsid == "UNDEFINED":
                 continue
-            if "Error" in rsid_dict["control_genotypes"].keys():
+            if "Error" in rsid_dict["control"]["gt"].keys():
                 print(
                     "NOTICE: skipping {0} due to control group data error. "
                     "Check data for Chr{1} at position {2}.".format(
@@ -818,8 +875,8 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
                 total_gt += rsid_dict["genotypes"][gt]
 
             total_ctrl_gt = 0
-            for control_gt in rsid_dict["control_genotypes"].keys():
-                total_ctrl_gt += rsid_dict["control_genotypes"][control_gt]
+            for control_gt in rsid_dict["control"]["gt"].keys():
+                total_ctrl_gt += rsid_dict["control"]["gt"][control_gt]
 
             gt_rows_dict = {}
             for gt in rsid_dict["genotypes"].keys():
@@ -834,14 +891,12 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
                     "0 (0%)",
                     "",
                 ]
-            for c_gt in rsid_dict["control_genotypes"]:
+            for c_gt in rsid_dict["control"]["gt"]:
                 if c_gt not in gt_rows_dict:
                     gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
                 gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(
-                    rsid_dict["control_genotypes"][c_gt],
-                    round(
-                        (rsid_dict["control_genotypes"][c_gt] * 100 / total_ctrl_gt), 2
-                    ),
+                    rsid_dict["control"]["gt"][c_gt],
+                    round((rsid_dict["control"]["gt"][c_gt] * 100 / total_ctrl_gt), 2),
                 )
             gt_row_keys = list(gt_rows_dict.keys())
             for i in range(len(gt_row_keys)):
@@ -937,8 +992,9 @@ if __name__ == "__main__":
             "./intermediate/summary_with_1kgenome.json",
             "1000GENOMES:phase_3:GBR",
         )
+        # We got rid of fetch 1kgenome alelles
         fishers_exact_test(
-            "./intermediate/summary_with_1kgenome_alleles.json",
+            "./intermediate/summary_with_1kgenome.json",
             "./output/summary_dict.json",
         )
         convert_to_csv("./output/summary_dict.json", "summary.csv")
