@@ -508,6 +508,7 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
     for rsid in summary_snps.keys():
+        # ALL
         rsid_dict = summary_snps[rsid]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
@@ -515,7 +516,7 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
             "major": {"count": None, "allele": None},
             "minor": {"count": None, "allele": None},
         }
-        rsid_dict = {"alleles": {"counts": alleles_dict}}
+        rsid_dict["alleles"] = {"counts": alleles_dict}
         rsid_dict["alleles"]["majority"] = allele_majority
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
@@ -532,6 +533,7 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
             allele_majority["minor"]["allele"] = sorted_alleles[1][0]
             allele_majority["minor"]["count"] = sorted_alleles[1][1]
 
+        # MALE
         rsid_dict = summary_snps[rsid]["male"]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
@@ -539,7 +541,7 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
             "major": {"count": None, "allele": None},
             "minor": {"count": None, "allele": None},
         }
-        rsid_dict = {"alleles": {"counts": alleles_dict}}
+        rsid_dict["alleles"] = {"counts": alleles_dict}
         rsid_dict["alleles"]["majority"] = allele_majority
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
@@ -556,6 +558,7 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
             allele_majority["minor"]["allele"] = sorted_alleles[1][0]
             allele_majority["minor"]["count"] = sorted_alleles[1][1]
 
+        # FEMALE
         rsid_dict = summary_snps[rsid]["female"]
         genotypes = rsid_dict["genotypes"]
         alleles_dict = {}
@@ -563,7 +566,7 @@ def calc_allele_counts(summary_dict_loc: str, summary_dict_out: str):
             "major": {"count": None, "allele": None},
             "minor": {"count": None, "allele": None},
         }
-        rsid_dict = {"alleles": {"counts": alleles_dict}}
+        rsid_dict["alleles"] = {"counts": alleles_dict}
         rsid_dict["alleles"]["majority"] = allele_majority
         for genotype in genotypes.keys():
             alleles = genotype.split("|")
@@ -625,6 +628,14 @@ def fetch_1kgenome_counts(
 
     for rsid in summary_snps.keys():
         variant_response = requests.get(variant_data_url.format(rsid=rsid)).json()
+        variant_attempts = 0
+        while "genotypes" not in variant_response:
+            variant_response = requests.get(variant_data_url.format(rsid=rsid)).json()
+            sleep(5)
+            variant_attempts += 1
+            if variant_attempts > 5:
+                raise Exception("Could not retrieve proper data")
+
         population_response = requests.get(
             population_data_url.format(pop_code=population_code)
         ).json()
@@ -639,6 +650,12 @@ def fetch_1kgenome_counts(
             sample_gender_map[name] = gender
 
         results = defaultdict(lambda: defaultdict(dict))
+        if len(variant_response["genotypes"]) == 0:
+            print(f"WARNING: rs{rsid} has no genotype data.")
+            summary_snps[rsid]["control"] = {}
+            summary_snps[rsid]["control"]["gt"] = "Error"
+            summary_snps[rsid]["control"]["allele"] = "Error"
+            continue
         for genotype_data in variant_response["genotypes"]:
             genotype = genotype_data["genotype"]
             sample = genotype_data["sample"]
@@ -737,98 +754,294 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
                 "C|G",
                 "G|G",
             ]
-            cont_table = np.array(
+            cont_table_all = np.array(
                 [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]
             )
-            allele_ind = 0
+            cont_table_male = np.array(
+                [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]
+            )
+            cont_table_female = np.array(
+                [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]
+            )
+            allele_ind_all = 0
+            allele_ind_male = 0
+            allele_ind_female = 0
             for gt in columns:
                 if gt in rsid_dict["control"]["gt"] or gt in rsid_dict["genotypes"]:
-                    cont_table[0, allele_ind] = (
+                    cont_table_all[0, allele_ind_all] = (
                         rsid_dict["genotypes"][gt]
                         if gt in rsid_dict["genotypes"]
                         else 0
                     )
-                    cont_table[1, allele_ind] = (
+                    cont_table_all[1, allele_ind_all] = (
                         rsid_dict["control"]["gt"][gt]
                         if gt in rsid_dict["control"]["gt"]
                         else 0
                     )
-                    allele_ind += 1
-            cont_table = np.delete(
-                cont_table, np.argwhere(np.all(cont_table[..., :] == 0, axis=0)), axis=1
+                    allele_ind_all += 1
+
+                if (
+                    gt in rsid_dict["control"]["male"]["gt"]
+                    or gt in rsid_dict["male"]["genotypes"]
+                ):
+                    cont_table_male[0, allele_ind_male] = (
+                        rsid_dict["male"]["genotypes"][gt]
+                        if gt in rsid_dict["male"]["genotypes"]
+                        else 0
+                    )
+                    cont_table_male[1, allele_ind_male] = (
+                        rsid_dict["control"]["male"]["gt"][gt]
+                        if gt in rsid_dict["control"]["male"]["gt"]
+                        else 0
+                    )
+                    allele_ind_male += 1
+
+                if (
+                    gt in rsid_dict["control"]["female"]["gt"]
+                    or gt in rsid_dict["female"]["genotypes"]
+                ):
+                    cont_table_female[0, allele_ind_female] = (
+                        rsid_dict["female"]["genotypes"][gt]
+                        if gt in rsid_dict["female"]["genotypes"]
+                        else 0
+                    )
+                    cont_table_female[1, allele_ind_female] = (
+                        rsid_dict["control"]["female"]["gt"][gt]
+                        if gt in rsid_dict["control"]["female"]["gt"]
+                        else 0
+                    )
+                    allele_ind_female += 1
+
+            cont_table_all = np.delete(
+                cont_table_all,
+                np.argwhere(np.all(cont_table_all[..., :] == 0, axis=0)),
+                axis=1,
             )
-            nrows, ncols = cont_table.shape
-            if nrows != 2:
-                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols))
-                print(cont_table)
+            cont_table_male = np.delete(
+                cont_table_male,
+                np.argwhere(np.all(cont_table_male[..., :] == 0, axis=0)),
+                axis=1,
+            )
+            cont_table_female = np.delete(
+                cont_table_female,
+                np.argwhere(np.all(cont_table_female[..., :] == 0, axis=0)),
+                axis=1,
+            )
+
+            nrows_all, ncols_all = cont_table_all.shape
+            if nrows_all != 2:
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols_all))
+                print(cont_table_all)
                 exit(1)
             p = "Not 2x2"
-            if ncols == 2:
+            if ncols_all == 2:
                 print(
                     "Performing Fisher's exact test for genotypes with "
-                    "{0}x{1} table.".format(nrows, ncols)
+                    "{0}x{1} table.".format(nrows_all, ncols_all)
                 )
-                p = fisher_exact(cont_table)[1]
+                p = fisher_exact(cont_table_all)[1]
             else:
                 print(
                     "NOTICE: Skipping genotype p-value calculation as table is no "
                     "longer 2x2."
                 )
             rsid_dict["gt_pval"] = p
+
+            nrows_male, ncols_male = cont_table_male.shape
+            if nrows_male != 2:
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols_male))
+                print(cont_table_male)
+                exit(1)
+            p = "Not 2x2"
+            if ncols_male == 2:
+                print(
+                    "Performing Fisher's exact test for genotypes with "
+                    "{0}x{1} table.".format(nrows_male, ncols_male)
+                )
+                p = fisher_exact(cont_table_male)[1]
+            else:
+                print(
+                    "NOTICE: Skipping genotype p-value calculation as table is no "
+                    "longer 2x2."
+                )
+            rsid_dict["male"]["gt_pval"] = p
+
+            nrows_female, ncols_female = cont_table_female.shape
+            if nrows_female != 2:
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols_female))
+                print(cont_table_female)
+                exit(1)
+            p = "Not 2x2"
+            if ncols_female == 2:
+                print(
+                    "Performing Fisher's exact test for genotypes with "
+                    "{0}x{1} table.".format(nrows_female, ncols_female)
+                )
+                p = fisher_exact(cont_table_female)[1]
+            else:
+                print(
+                    "NOTICE: Skipping genotype p-value calculation as table is no "
+                    "longer 2x2."
+                )
+            rsid_dict["female"]["gt_pval"] = p
         else:
             print("NOTICE: Missing control genotype data. Skipping.")
             rsid_dict["gt_pval"] = "Missing control genotype data."
-        # TODO ADD GENDERED DATA PROCESSING
-        if "Error" not in rsid_dict["control_alleles"]["major"]:
+            rsid_dict["male"]["gt_pval"] = "Missing control genotype data."
+            rsid_dict["female"]["gt_pval"] = "Missing control genotype data."
+        if (
+            "Error" not in rsid_dict["control"]["allele"]
+        ):  # TODO Check if error path is correct
             columns = ["A", "C", "G", "T"]
-            cont_table = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
-            allele_ind = 0
+            cont_table_all = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
+            allele_ind_all = 0
+            cont_table_male = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
+            allele_ind_male = 0
+            cont_table_female = np.array([[0, 0, 0, 0], [0, 0, 0, 0]])
+            allele_ind_female = 0
+
+            # ALL
             for allele in columns:
                 if (
-                    allele in rsid_dict["control_alleles"]
+                    allele in rsid_dict["control"]["allele"]
                     or allele in rsid_dict["alleles"]
                 ):
-                    cont_table[0, allele_ind] = (
+                    cont_table_all[0, allele_ind_all] = (
                         rsid_dict["alleles"][allele]
                         if allele in rsid_dict["alleles"]
                         else 0
                     )
-                    cont_table[1, allele_ind] = (
-                        rsid_dict["control_alleles"][allele]
-                        if allele in rsid_dict["control_alleles"]
+                    cont_table_all[1, allele_ind_all] = (
+                        rsid_dict["control"]["allele"][allele]
+                        if allele in rsid_dict["control"]["allele"]
                         else 0
                     )
-                    allele_ind += 1
-            cont_table = np.delete(
-                cont_table, np.argwhere(np.all(cont_table[..., :] == 0, axis=0)), axis=1
+                    allele_ind_all += 1
+            cont_table_all = np.delete(
+                cont_table_all,
+                np.argwhere(np.all(cont_table_all[..., :] == 0, axis=0)),
+                axis=1,
             )
-            nrows, ncols = cont_table.shape
-            if nrows != 2:
-                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols))
-                print(cont_table)
+
+            # MALE
+            for allele in columns:
+                if (
+                    allele in rsid_dict["control"]["male"]["allele"]
+                    or allele in rsid_dict["male"]["alleles"]
+                ):
+                    cont_table_male[0, allele_ind_male] = (
+                        rsid_dict["male"]["alleles"][allele]
+                        if allele in rsid_dict["male"]["alleles"]
+                        else 0
+                    )
+                    cont_table_male[1, allele_ind_male] = (
+                        rsid_dict["control"]["male"]["allele"][allele]
+                        if allele in rsid_dict["control"]["male"]["allele"]
+                        else 0
+                    )
+                    allele_ind_male += 1
+            cont_table_male = np.delete(
+                cont_table_male,
+                np.argwhere(np.all(cont_table_male[..., :] == 0, axis=0)),
+                axis=1,
+            )
+
+            # FEMALE
+            for allele in columns:
+                if (
+                    allele in rsid_dict["control"]["female"]["allele"]
+                    or allele in rsid_dict["female"]["alleles"]
+                ):
+                    cont_table_female[0, allele_ind_female] = (
+                        rsid_dict["female"]["alleles"][allele]
+                        if allele in rsid_dict["female"]["alleles"]
+                        else 0
+                    )
+                    cont_table_female[1, allele_ind_female] = (
+                        rsid_dict["control"]["female"]["allele"][allele]
+                        if allele in rsid_dict["control"]["female"]["allele"]
+                        else 0
+                    )
+                    allele_ind_female += 1
+            cont_table_female = np.delete(
+                cont_table_female,
+                np.argwhere(np.all(cont_table_female[..., :] == 0, axis=0)),
+                axis=1,
+            )
+
+            # ALL
+            nrows_all, ncols_all = cont_table_all.shape
+            if nrows_all != 2:
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols_all))
+                print(cont_table_all)
                 exit(1)
             p = "Not 2x2"
-            if ncols == 2:
+            if ncols_all == 2:
                 print(
                     "Performing Fisher's exact test with {0}x{1} table.".format(
-                        nrows, ncols
+                        nrows_all, ncols_all
                     )
                 )
-                p = fisher_exact(cont_table)[1]
+                p = fisher_exact(cont_table_all)[1]
             else:
                 print(
                     "NOTICE: Skipping genotype p-value calculation as table is"
                     " no longer 2x2."
                 )
-            rsid_dict["allele_pval"] = p
+            rsid_dict["alleles"]["pval"] = p
+
+            # MALE
+            nrows_male, ncols_male = cont_table_male.shape
+            if nrows_male != 2:
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols_male))
+                print(cont_table_male)
+                exit(1)
+            p = "Not 2x2"
+            if ncols_male == 2:
+                print(
+                    "Performing Fisher's exact test with {0}x{1} table.".format(
+                        nrows_male, ncols_male
+                    )
+                )
+                p = fisher_exact(cont_table_male)[1]
+            else:
+                print(
+                    "NOTICE: Skipping genotype p-value calculation as table is"
+                    " no longer 2x2."
+                )
+            rsid_dict["male"]["alleles"]["pval"] = p
+
+            # FEMALE
+            nrows_female, ncols_female = cont_table_female.shape
+            if nrows_female != 2:
+                error("FATAL: Rows not equal to 2 (is {0}).".format(ncols_female))
+                print(cont_table_female)
+                exit(1)
+            p = "Not 2x2"
+            if ncols_female == 2:
+                print(
+                    "Performing Fisher's exact test with {0}x{1} table.".format(
+                        nrows_female, ncols_female
+                    )
+                )
+                p = fisher_exact(cont_table_female)[1]
+            else:
+                print(
+                    "NOTICE: Skipping genotype p-value calculation as table is"
+                    " no longer 2x2."
+                )
+            rsid_dict["female"]["alleles"]["pval"] = p
+
         else:
             print("NOTICE: Missing control allele data. Skipping.")
-            rsid_dict["allele_pval"] = "Missing control allele data."
+            rsid_dict["alleles"]["pval"] = "Missing control allele data."
+            rsid_dict["male"]["alleles"]["pval"] = "Missing control allele data."
+            rsid_dict["female"]["alleles"]["pval"] = "Missing control allele data."
     with open(summary_dict_out, "w") as dict_out:
         json.dump(summary_dict, dict_out, indent=4)
 
 
-def convert_to_csv(summary_dict_loc: str, csv_out: str):
+def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
     print('Converting "{0}" to CSV formatted summary.'.format(summary_dict_loc))
     summary_snps = {}
     summary_dict = {}
@@ -850,7 +1063,7 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
             rsid_dict = summary_snps[rsid]
             if rsid == "UNDEFINED":
                 continue
-            if "Error" in rsid_dict["control"]["gt"].keys():
+            if "Error" == rsid_dict["control"]["gt"]:
                 print(
                     "NOTICE: skipping {0} due to control group data error. "
                     "Check data for Chr{1} at position {2}.".format(
@@ -908,19 +1121,17 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
                 csv_writer.writerow(row)
 
             total_alleles = 0
-            for allele in rsid_dict["alleles"].keys():
-                count = rsid_dict["alleles"][allele]
+            for allele in rsid_dict["alleles"]["counts"].keys():
+                count = rsid_dict["alleles"]["counts"][allele]
                 total_alleles += count
 
             total_c_alleles = 0
-            for c_allele_count in rsid_dict["control_alleles"].keys():
-                if c_allele_count == "major" or c_allele_count == "minor":
-                    continue
-                total_c_alleles += rsid_dict["control_alleles"][c_allele_count]
+            for c_allele_count in rsid_dict["control"]["allele"].keys():
+                total_c_alleles += rsid_dict["control"]["allele"][c_allele_count]
 
             allele_rows_dict = {}
-            for allele in rsid_dict["alleles"].keys():
-                allele_count = rsid_dict["alleles"][allele]
+            for allele in rsid_dict["alleles"]["counts"].keys():
+                allele_count = rsid_dict["alleles"]["counts"][allele]
                 allele_rows_dict[allele] = [
                     allele,
                     "",
@@ -931,16 +1142,14 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
                     "0 (0%)",
                     "",
                 ]
-            for c_allele in rsid_dict["control_alleles"].keys():
-                if c_allele == "major" or c_allele == "minor":
-                    continue
-                c_allele_count = rsid_dict["control_alleles"][c_allele]
+            for c_allele in rsid_dict["control"]["allele"].keys():
+                c_allele_count = rsid_dict["control"]["allele"][c_allele]
                 if c_allele not in allele_rows_dict:
                     allele_rows_dict[c_allele] = [c_allele, "", "", "0 (0%)", "", ""]
                 allele_rows_dict[c_allele][4] = "{0} ({1}%)".format(
                     c_allele_count, round(c_allele_count * 100 / total_c_alleles, 2)
                 )
-                if c_allele == rsid_dict["control_alleles"]["minor"]["allele"]:
+                if c_allele == rsid_dict["control"]["majority"]["minor"]["allele"]:
                     allele_rows_dict[c_allele][0] += " (MAF)"
 
             allele_order_dict = {}
@@ -953,7 +1162,340 @@ def convert_to_csv(summary_dict_loc: str, csv_out: str):
             ordered_alleles = sorted(
                 list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
             )
-            allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["allele_pval"]
+            allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["alleles"]["pval"]
+            for allele in ordered_alleles:
+                csv_writer.writerow(allele_rows_dict[allele])
+
+
+def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
+    print('Converting "{0}" to CSV formatted summary.'.format(summary_dict_loc))
+    summary_snps = {}
+    summary_dict = {}
+    with open(summary_dict_loc) as json_data:
+        summary_dict = json.load(json_data)
+        summary_snps = summary_dict["snps"]
+    with open(csv_out, "w", newline="") as csv_writer:
+        csv_writer = csv.writer(csv_writer)
+        header = [
+            "Gene/SNP",
+            "Location",
+            "Consequence",
+            "Experimental Freq.",
+            "Control Freq.",
+            "P-val",
+        ]
+        csv_writer.writerow(header)
+        for rsid in summary_snps.keys():
+            rsid_dict = summary_snps[rsid]
+            if rsid == "UNDEFINED":
+                continue
+            if "Error" == rsid_dict["control"]["gt"]:
+                print(
+                    "NOTICE: skipping {0} due to control group data error for males. "
+                    "Check data for Chr{1} at position {2}.".format(
+                        rsid, rsid_dict["chrom"], rsid_dict["location"]
+                    )
+                )
+                continue
+            print(
+                "Building summary section for {0} with only male samples.".format(rsid)
+            )
+            csv_writer.writerow(
+                [
+                    "rs{0}".format(rsid),
+                    "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
+                    "",
+                    "",
+                    "",
+                    "",
+                ]
+            )
+
+            total_gt = 0
+            for gt in rsid_dict["male"]["genotypes"].keys():
+                total_gt += rsid_dict["male"]["genotypes"][gt]
+
+            total_ctrl_gt = 0
+            for control_gt in rsid_dict["control"]["male"]["gt"].keys():
+                total_ctrl_gt += rsid_dict["control"]["male"]["gt"][control_gt]
+
+            gt_rows_dict = {}
+            if total_gt and total_ctrl_gt:
+                for gt in rsid_dict["male"]["genotypes"].keys():
+                    gt_rows_dict[gt] = [
+                        gt,
+                        "",
+                        "",
+                        "{0} ({1}%)".format(
+                            rsid_dict["male"]["genotypes"][gt],
+                            round(
+                                (rsid_dict["male"]["genotypes"][gt] * 100 / total_gt), 2
+                            ),
+                        ),
+                        "0 (0%)",
+                        "",
+                    ]
+                for c_gt in rsid_dict["control"]["male"]["gt"]:
+                    if c_gt not in gt_rows_dict:
+                        gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
+                    gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(
+                        rsid_dict["control"]["male"]["gt"][c_gt],
+                        round(
+                            (
+                                rsid_dict["control"]["male"]["gt"][c_gt]
+                                * 100
+                                / total_ctrl_gt
+                            ),
+                            2,
+                        ),
+                    )
+                gt_row_keys = list(gt_rows_dict.keys())
+                for i in range(len(gt_row_keys)):
+                    row = gt_rows_dict[gt_row_keys[i]]
+                    if i == 0:
+                        row[2] = (
+                            rsid_dict["consequences"].split(", ")[0].replace("_", " ")
+                        )
+                    elif i == len(gt_row_keys) - 1:
+                        row[5] = rsid_dict["male"]["gt_pval"]
+                    csv_writer.writerow(row)
+            else:
+                print(
+                    f"Warning: Skipping {rsid} genotype conversions due to "
+                    "lacking data..."
+                )
+
+            total_alleles = 0
+            for allele in rsid_dict["male"]["alleles"]["counts"].keys():
+                count = rsid_dict["male"]["alleles"]["counts"][allele]
+                total_alleles += count
+
+            total_c_alleles = 0
+            for c_allele_count in rsid_dict["control"]["male"]["allele"].keys():
+                total_c_alleles += rsid_dict["control"]["male"]["allele"][
+                    c_allele_count
+                ]
+
+            allele_rows_dict = {}
+            if total_alleles and total_c_alleles:
+                for allele in rsid_dict["male"]["alleles"]["counts"].keys():
+                    allele_count = rsid_dict["male"]["alleles"]["counts"][allele]
+                    allele_rows_dict[allele] = [
+                        allele,
+                        "",
+                        "",
+                        "{0} ({1}%)".format(
+                            allele_count, round(allele_count * 100 / total_alleles, 2)
+                        ),
+                        "0 (0%)",
+                        "",
+                    ]
+                for c_allele in rsid_dict["control"]["male"]["allele"].keys():
+                    c_allele_count = rsid_dict["control"]["male"]["allele"][c_allele]
+                    if c_allele not in allele_rows_dict:
+                        allele_rows_dict[c_allele] = [
+                            c_allele,
+                            "",
+                            "",
+                            "0 (0%)",
+                            "",
+                            "",
+                        ]
+                    allele_rows_dict[c_allele][4] = "{0} ({1}%)".format(
+                        c_allele_count, round(c_allele_count * 100 / total_c_alleles, 2)
+                    )
+                    if (
+                        c_allele
+                        == rsid_dict["control"]["majority"]["male"]["minor"]["allele"]
+                    ):
+                        allele_rows_dict[c_allele][0] += " (MAF)"
+            else:
+                print(
+                    f"Warning: Skipping {rsid} allele conversions due to "
+                    "lacking data..."
+                )
+
+            allele_order_dict = {}
+            for inc_allele in allele_rows_dict.keys():
+                count = re.search(
+                    r"(\d+) \(\d+\.?\d*%\)", allele_rows_dict[inc_allele][3]
+                ).group(1)
+                count = int(count)
+                allele_order_dict[inc_allele] = count
+            if len(allele_order_dict):
+                ordered_alleles = sorted(
+                    list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
+                )
+            allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["male"]["alleles"][
+                "pval"
+            ]
+            for allele in ordered_alleles:
+                csv_writer.writerow(allele_rows_dict[allele])
+
+
+def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
+    print('Converting "{0}" to CSV formatted summary.'.format(summary_dict_loc))
+    summary_snps = {}
+    summary_dict = {}
+    with open(summary_dict_loc) as json_data:
+        summary_dict = json.load(json_data)
+        summary_snps = summary_dict["snps"]
+    with open(csv_out, "w", newline="") as csv_writer:
+        csv_writer = csv.writer(csv_writer)
+        header = [
+            "Gene/SNP",
+            "Location",
+            "Consequence",
+            "Experimental Freq.",
+            "Control Freq.",
+            "P-val",
+        ]
+        csv_writer.writerow(header)
+        for rsid in summary_snps.keys():
+            rsid_dict = summary_snps[rsid]
+            if rsid == "UNDEFINED":
+                continue
+            if "Error" == rsid_dict["control"]["gt"]:
+                print(
+                    "NOTICE: skipping {0} due to control group data error for males. "
+                    "Check data for Chr{1} at position {2}.".format(
+                        rsid, rsid_dict["chrom"], rsid_dict["location"]
+                    )
+                )
+                continue
+            print(
+                "Building summary section for {0} with only male samples.".format(rsid)
+            )
+            csv_writer.writerow(
+                [
+                    "rs{0}".format(rsid),
+                    "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
+                    "",
+                    "",
+                    "",
+                    "",
+                ]
+            )
+
+            total_gt = 0
+            for gt in rsid_dict["female"]["genotypes"].keys():
+                total_gt += rsid_dict["female"]["genotypes"][gt]
+
+            total_ctrl_gt = 0
+            for control_gt in rsid_dict["control"]["female"]["gt"].keys():
+                total_ctrl_gt += rsid_dict["control"]["female"]["gt"][control_gt]
+
+            gt_rows_dict = {}
+            if total_gt and total_ctrl_gt:
+                for gt in rsid_dict["female"]["genotypes"].keys():
+                    gt_rows_dict[gt] = [
+                        gt,
+                        "",
+                        "",
+                        "{0} ({1}%)".format(
+                            rsid_dict["female"]["genotypes"][gt],
+                            round(
+                                (rsid_dict["female"]["genotypes"][gt] * 100 / total_gt),
+                                2,
+                            ),
+                        ),
+                        "0 (0%)",
+                        "",
+                    ]
+                for c_gt in rsid_dict["control"]["female"]["gt"]:
+                    if c_gt not in gt_rows_dict:
+                        gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
+                    gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(
+                        rsid_dict["control"]["female"]["gt"][c_gt],
+                        round(
+                            (
+                                rsid_dict["control"]["female"]["gt"][c_gt]
+                                * 100
+                                / total_ctrl_gt
+                            ),
+                            2,
+                        ),
+                    )
+                gt_row_keys = list(gt_rows_dict.keys())
+                for i in range(len(gt_row_keys)):
+                    row = gt_rows_dict[gt_row_keys[i]]
+                    if i == 0:
+                        row[2] = (
+                            rsid_dict["consequences"].split(", ")[0].replace("_", " ")
+                        )
+                    elif i == len(gt_row_keys) - 1:
+                        row[5] = rsid_dict["female"]["gt_pval"]
+                    csv_writer.writerow(row)
+            else:
+                print(
+                    f"Warning: Skipping {rsid} genotype conversions due to "
+                    "lacking data..."
+                )
+
+            total_alleles = 0
+            for allele in rsid_dict["female"]["alleles"]["counts"].keys():
+                count = rsid_dict["female"]["alleles"]["counts"][allele]
+                total_alleles += count
+
+            total_c_alleles = 0
+            for c_allele_count in rsid_dict["control"]["female"]["allele"].keys():
+                total_c_alleles += rsid_dict["control"]["female"]["allele"][
+                    c_allele_count
+                ]
+
+            allele_rows_dict = {}
+            if total_alleles and total_c_alleles:
+                for allele in rsid_dict["female"]["alleles"]["counts"].keys():
+                    allele_count = rsid_dict["female"]["alleles"]["counts"][allele]
+                    allele_rows_dict[allele] = [
+                        allele,
+                        "",
+                        "",
+                        "{0} ({1}%)".format(
+                            allele_count, round(allele_count * 100 / total_alleles, 2)
+                        ),
+                        "0 (0%)",
+                        "",
+                    ]
+                for c_allele in rsid_dict["control"]["female"]["allele"].keys():
+                    c_allele_count = rsid_dict["control"]["female"]["allele"][c_allele]
+                    if c_allele not in allele_rows_dict:
+                        allele_rows_dict[c_allele] = [
+                            c_allele,
+                            "",
+                            "",
+                            "0 (0%)",
+                            "",
+                            "",
+                        ]
+                    allele_rows_dict[c_allele][4] = "{0} ({1}%)".format(
+                        c_allele_count, round(c_allele_count * 100 / total_c_alleles, 2)
+                    )
+                    if (
+                        c_allele
+                        == rsid_dict["control"]["majority"]["female"]["minor"]["allele"]
+                    ):
+                        allele_rows_dict[c_allele][0] += " (MAF)"
+            else:
+                print(
+                    f"Warning: Skipping {rsid} allele conversions due to "
+                    "lacking data..."
+                )
+
+            allele_order_dict = {}
+            for inc_allele in allele_rows_dict.keys():
+                count = re.search(
+                    r"(\d+) \(\d+\.?\d*%\)", allele_rows_dict[inc_allele][3]
+                ).group(1)
+                count = int(count)
+                allele_order_dict[inc_allele] = count
+            ordered_alleles = sorted(
+                list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
+            )
+            if len(ordered_alleles):
+                allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["female"][
+                    "alleles"
+                ]["pval"]
             for allele in ordered_alleles:
                 csv_writer.writerow(allele_rows_dict[allele])
 
@@ -997,4 +1539,6 @@ if __name__ == "__main__":
             "./intermediate/summary_with_1kgenome.json",
             "./output/summary_dict.json",
         )
-        convert_to_csv("./output/summary_dict.json", "summary.csv")
+        convert_to_csv_all("./output/summary_dict.json", "summary_all.csv")
+        convert_to_csv_male("./output/summary_dict.json", "summary_male.csv")
+        convert_to_csv_female("./output/summary_dict.json", "summary_female.csv")
