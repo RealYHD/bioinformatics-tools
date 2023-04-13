@@ -393,7 +393,7 @@ def generate_summary_count_dict(
             ] != ("male" if row[index_of_gender] else "female"):
                 raise Exception("Two different genders for same sample ID detected.")
             sample_genders[row[index_of_sample_title]] = (
-                "male" if row[index_of_gender] else "female"
+                "male" if int(row[index_of_gender]) else "female"
             )
 
     male_samples_used = set()
@@ -449,6 +449,7 @@ def generate_summary_count_dict(
                     gt[0] = complements[gt[0]]
                     gt[1] = complements[gt[1]]
                 gt = sorted(gt)
+
                 gt_key = gt[0] + "|" + gt[1]
                 if gt_key not in summary_snps[rsid]["genotypes"]:
                     summary_snps[rsid]["genotypes"][gt_key] = 0
@@ -650,6 +651,7 @@ def fetch_1kgenome_counts(
             sample_gender_map[name] = gender
 
         results = defaultdict(lambda: defaultdict(dict))
+
         if len(variant_response["genotypes"]) == 0:
             print(f"WARNING: rs{rsid} has no genotype data.")
             summary_snps[rsid]["control"] = {}
@@ -658,6 +660,9 @@ def fetch_1kgenome_counts(
             continue
         for genotype_data in variant_response["genotypes"]:
             genotype = genotype_data["genotype"]
+            if "|" not in genotype:
+                genotype = genotype + "|" + genotype
+            genotype = "|".join(sorted(genotype.split("|")))
             sample = genotype_data["sample"]
             gender = genotype_data["gender"].lower()
             if sample not in sample_gender_map:
@@ -678,6 +683,11 @@ def fetch_1kgenome_counts(
                 if allele not in results[gender]["allele"]:
                     results[gender]["allele"][allele] = 0
                 results[gender]["allele"][allele] += 1
+                if allele not in results["allele"]:
+                    results["allele"][allele] = 0
+                results["allele"][allele] += 1
+            # THIS IS A MESS TODO FIX THIS
+            for allele in alleles:
                 if (
                     allele_data_gendered["major"]["count"] is None
                     or results[gender]["allele"][allele]
@@ -699,9 +709,6 @@ def fetch_1kgenome_counts(
                         allele
                     ]
                     allele_data_gendered["minor"]["allele"] = allele
-                if allele not in results["allele"]:
-                    results["allele"][allele] = 0
-                results["allele"][allele] += 1
                 if (
                     allele_majority["major"]["count"] is None
                     or results["allele"][allele] > allele_majority["major"]["count"]
@@ -715,7 +722,6 @@ def fetch_1kgenome_counts(
                 ):
                     allele_majority["minor"]["count"] = results["allele"][allele]
                     allele_majority["minor"]["allele"] = allele
-        # TODO merge results and allele_majority.
         summary_snps[rsid]["control"] = results
         summary_snps[rsid]["control"]["majority"] = allele_majority
 
@@ -1106,7 +1112,8 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
                 ]
             for c_gt in rsid_dict["control"]["gt"]:
                 if c_gt not in gt_rows_dict:
-                    gt_rows_dict[c_gt] = [c_gt, "", "", "0 (0%)", "", ""]
+                    c_gt_disp = c_gt
+                    gt_rows_dict[c_gt] = [c_gt_disp, "", "", "0 (0%)", "", ""]
                 gt_rows_dict[c_gt][4] = "{0} ({1}%)".format(
                     rsid_dict["control"]["gt"][c_gt],
                     round((rsid_dict["control"]["gt"][c_gt] * 100 / total_ctrl_gt), 2),
@@ -1326,11 +1333,11 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
                 ordered_alleles = sorted(
                     list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
                 )
-            allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["male"]["alleles"][
-                "pval"
-            ]
-            for allele in ordered_alleles:
-                csv_writer.writerow(allele_rows_dict[allele])
+                allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["male"]["alleles"][
+                    "pval"
+                ]
+                for allele in ordered_alleles:
+                    csv_writer.writerow(allele_rows_dict[allele])
 
 
 def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
@@ -1357,14 +1364,16 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
                 continue
             if "Error" == rsid_dict["control"]["gt"]:
                 print(
-                    "NOTICE: skipping {0} due to control group data error for males. "
+                    "NOTICE: skipping {0} due to control group data error for females. "
                     "Check data for Chr{1} at position {2}.".format(
                         rsid, rsid_dict["chrom"], rsid_dict["location"]
                     )
                 )
                 continue
             print(
-                "Building summary section for {0} with only male samples.".format(rsid)
+                "Building summary section for {0} with only female samples.".format(
+                    rsid
+                )
             )
             csv_writer.writerow(
                 [
@@ -1489,15 +1498,15 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
                 ).group(1)
                 count = int(count)
                 allele_order_dict[inc_allele] = count
-            ordered_alleles = sorted(
-                list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
-            )
-            if len(ordered_alleles):
+            if len(allele_order_dict):
+                ordered_alleles = sorted(
+                    list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
+                )
                 allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["female"][
                     "alleles"
                 ]["pval"]
-            for allele in ordered_alleles:
-                csv_writer.writerow(allele_rows_dict[allele])
+                for allele in ordered_alleles:
+                    csv_writer.writerow(allele_rows_dict[allele])
 
 
 if __name__ == "__main__":
