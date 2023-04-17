@@ -614,19 +614,6 @@ def fetch_1kgenome_counts(
         + r"content-type=application/json"
     )
 
-    allele_majority = {
-        "male": {
-            "major": {"count": None, "freq": None, "allele": None},
-            "minor": {"count": None, "freq": None, "allele": None},
-        },
-        "female": {
-            "major": {"count": None, "freq": None, "allele": None},
-            "minor": {"count": None, "freq": None, "allele": None},
-        },
-        "major": {"count": None, "freq": None, "allele": None},
-        "minor": {"count": None, "freq": None, "allele": None},
-    }
-
     for rsid in summary_snps.keys():
         variant_response = requests.get(variant_data_url.format(rsid=rsid)).json()
         variant_attempts = 0
@@ -650,8 +637,6 @@ def fetch_1kgenome_counts(
                 raise Exception("Sample name duplicate in sample gender.")
             sample_gender_map[name] = gender
 
-        results = defaultdict(lambda: defaultdict(dict))
-
         if len(variant_response["genotypes"]) == 0:
             print(f"WARNING: rs{rsid} has no genotype data.")
             summary_snps[rsid]["control"] = {}
@@ -660,6 +645,19 @@ def fetch_1kgenome_counts(
             continue
 
         allele_counts = {"male": 0, "female": 0, "total": 0}
+        allele_majority = {
+            "male": {
+                "major": {"count": None, "freq": None, "allele": None},
+                "minor": {"count": None, "freq": None, "allele": None},
+            },
+            "female": {
+                "major": {"count": None, "freq": None, "allele": None},
+                "minor": {"count": None, "freq": None, "allele": None},
+            },
+            "major": {"count": None, "freq": None, "allele": None},
+            "minor": {"count": None, "freq": None, "allele": None},
+        }
+        results = defaultdict(lambda: defaultdict(dict))
         for genotype_data in variant_response["genotypes"]:
             genotype = genotype_data["genotype"]
             if "|" not in genotype:
@@ -682,9 +680,9 @@ def fetch_1kgenome_counts(
             alleles = genotype.split("|")
             for allele in alleles:
                 if allele not in results[gender]["allele"]:
-                    allele_counts[gender] += 1
                     results[gender]["allele"][allele] = 0
                 results[gender]["allele"][allele] += 1
+                allele_counts[gender] += 1
                 if allele not in results["allele"]:
                     results["allele"][allele] = 0
                 results["allele"][allele] += 1
