@@ -658,6 +658,8 @@ def fetch_1kgenome_counts(
             summary_snps[rsid]["control"]["gt"] = "Error"
             summary_snps[rsid]["control"]["allele"] = "Error"
             continue
+
+        allele_counts = {"male": 0, "female": 0, "total": 0}
         for genotype_data in variant_response["genotypes"]:
             genotype = genotype_data["genotype"]
             if "|" not in genotype:
@@ -677,51 +679,63 @@ def fetch_1kgenome_counts(
             else:
                 results["gt"][genotype] = 1
 
-            allele_data_gendered = allele_majority[gender]
             alleles = genotype.split("|")
             for allele in alleles:
                 if allele not in results[gender]["allele"]:
+                    allele_counts[gender] += 1
                     results[gender]["allele"][allele] = 0
                 results[gender]["allele"][allele] += 1
                 if allele not in results["allele"]:
                     results["allele"][allele] = 0
                 results["allele"][allele] += 1
-            # THIS IS A MESS TODO FIX THIS
-            for allele in alleles:
-                if (
-                    allele_data_gendered["major"]["count"] is None
-                    or results[gender]["allele"][allele]
-                    > allele_data_gendered["major"]["count"]
-                    or allele_data_gendered["major"] is None
-                ):
-                    allele_data_gendered["minor"] = allele_data_gendered["major"].copy()
-                    allele_data_gendered["major"]["count"] = results[gender]["allele"][
-                        allele
-                    ]
-                    allele_data_gendered["major"]["allele"] = allele
-                elif (
-                    allele_data_gendered["minor"]["count"] is None
-                    or results[gender]["allele"][allele]
-                    > allele_data_gendered["minor"]["count"]
-                    or allele_data_gendered["major"] is None
-                ):
-                    allele_data_gendered["minor"]["count"] = results[gender]["allele"][
-                        allele
-                    ]
-                    allele_data_gendered["minor"]["allele"] = allele
-                if (
-                    allele_majority["major"]["count"] is None
-                    or results["allele"][allele] > allele_majority["major"]["count"]
-                ):
-                    allele_majority["minor"] = allele_majority["minor"].copy()
-                    allele_majority["major"]["count"] = results["allele"][allele]
-                    allele_majority["major"]["allele"] = allele
-                elif (
-                    allele_majority["minor"]["count"] is None
-                    or results["allele"][allele] > allele_majority["minor"]["count"]
-                ):
-                    allele_majority["minor"]["count"] = results["allele"][allele]
-                    allele_majority["minor"]["allele"] = allele
+                allele_counts["total"] += 1
+
+        # ALL
+        sorted_alleles = sorted(
+            results["allele"].items(), key=lambda d: d[1], reverse=True
+        )
+        allele_majority["major"]["allele"] = sorted_alleles[0][0]
+        allele_majority["major"]["count"] = sorted_alleles[0][1]
+        allele_majority["major"]["freq"] = sorted_alleles[0][1] / allele_counts["total"]
+        if len(sorted_alleles) > 1:
+            allele_majority["minor"]["allele"] = sorted_alleles[1][0]
+            allele_majority["minor"]["count"] = sorted_alleles[1][1]
+            allele_majority["minor"]["freq"] = (
+                sorted_alleles[1][1] / allele_counts["total"]
+            )
+
+        # MALE
+        sorted_alleles = sorted(
+            results["male"]["allele"].items(), key=lambda d: d[1], reverse=True
+        )
+        allele_majority["male"]["major"]["allele"] = sorted_alleles[0][0]
+        allele_majority["male"]["major"]["count"] = sorted_alleles[0][1]
+        allele_majority["male"]["major"]["freq"] = (
+            sorted_alleles[0][1] / allele_counts["male"]
+        )
+        if len(sorted_alleles) > 1:
+            allele_majority["male"]["minor"]["allele"] = sorted_alleles[1][0]
+            allele_majority["male"]["minor"]["count"] = sorted_alleles[1][1]
+            allele_majority["male"]["minor"]["freq"] = (
+                sorted_alleles[1][1] / allele_counts["male"]
+            )
+
+        # FEMALE
+        sorted_alleles = sorted(
+            results["female"]["allele"].items(), key=lambda d: d[1], reverse=True
+        )
+        allele_majority["female"]["major"]["allele"] = sorted_alleles[0][0]
+        allele_majority["female"]["major"]["count"] = sorted_alleles[0][1]
+        allele_majority["female"]["major"]["freq"] = (
+            sorted_alleles[0][1] / allele_counts["female"]
+        )
+        if len(sorted_alleles) > 1:
+            allele_majority["female"]["minor"]["allele"] = sorted_alleles[1][0]
+            allele_majority["female"]["minor"]["count"] = sorted_alleles[1][1]
+            allele_majority["female"]["minor"]["freq"] = (
+                sorted_alleles[1][1] / allele_counts["female"]
+            )
+
         summary_snps[rsid]["control"] = results
         summary_snps[rsid]["control"]["majority"] = allele_majority
 
