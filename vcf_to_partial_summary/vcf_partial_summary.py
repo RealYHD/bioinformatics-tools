@@ -1179,10 +1179,10 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
                 count = int(count)
                 allele_order_dict[inc_allele] = count
             ordered_alleles = sorted(
-                list(allele_order_dict.keys()), key=lambda d: allele_order_dict[d]
+                list(allele_order_dict.items()), key=lambda d: d[1]
             )
-            allele_rows_dict[ordered_alleles[-1]][5] = rsid_dict["alleles"]["pval"]
-            for allele in ordered_alleles:
+            allele_rows_dict[ordered_alleles[-1][0]][5] = rsid_dict["alleles"]["pval"]
+            for allele, count in ordered_alleles:
                 csv_writer.writerow(allele_rows_dict[allele])
 
 
