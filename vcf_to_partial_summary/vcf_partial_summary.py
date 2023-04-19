@@ -922,11 +922,11 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             for allele in columns:
                 if (
                     allele in rsid_dict["control"]["allele"]
-                    or allele in rsid_dict["alleles"]
+                    or allele in rsid_dict["alleles"]["counts"]
                 ):
                     cont_table_all[0, allele_ind_all] = (
-                        rsid_dict["alleles"][allele]
-                        if allele in rsid_dict["alleles"]
+                        rsid_dict["alleles"]["counts"][allele]
+                        if allele in rsid_dict["alleles"]["counts"]
                         else 0
                     )
                     cont_table_all[1, allele_ind_all] = (
@@ -945,11 +945,11 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             for allele in columns:
                 if (
                     allele in rsid_dict["control"]["male"]["allele"]
-                    or allele in rsid_dict["male"]["alleles"]
+                    or allele in rsid_dict["male"]["alleles"]["counts"]
                 ):
                     cont_table_male[0, allele_ind_male] = (
-                        rsid_dict["male"]["alleles"][allele]
-                        if allele in rsid_dict["male"]["alleles"]
+                        rsid_dict["male"]["alleles"]["counts"][allele]
+                        if allele in rsid_dict["male"]["alleles"]["counts"]
                         else 0
                     )
                     cont_table_male[1, allele_ind_male] = (
@@ -968,11 +968,11 @@ def fishers_exact_test(summary_dict_loc: str, summary_dict_out: str):
             for allele in columns:
                 if (
                     allele in rsid_dict["control"]["female"]["allele"]
-                    or allele in rsid_dict["female"]["alleles"]
+                    or allele in rsid_dict["female"]["alleles"]["counts"]
                 ):
                     cont_table_female[0, allele_ind_female] = (
-                        rsid_dict["female"]["alleles"][allele]
-                        if allele in rsid_dict["female"]["alleles"]
+                        rsid_dict["female"]["alleles"]["counts"][allele]
+                        if allele in rsid_dict["female"]["alleles"]["counts"]
                         else 0
                     )
                     cont_table_female[1, allele_ind_female] = (
