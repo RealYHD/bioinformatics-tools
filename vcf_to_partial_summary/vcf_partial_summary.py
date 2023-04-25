@@ -1086,12 +1086,16 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
         csv_shortened_writer.writerow(shortened_header)
         for rsid in summary_snps.keys():
             rsid_dict = summary_snps[rsid]
+            control_errored = rsid_dict["control"]["gt"] == "Error"
+            control_majority = (
+                rsid_dict["control"]["majority"] if not control_errored else "Error"
+            )
             allele_sum = 0
             for allele, allele_c in rsid_dict["alleles"]["counts"].items():
                 allele_sum += allele_c
             row = [
                 "/{0}".format(rsid),
-                "{0}:{1}".format(f"Chr{rsid_dict}", rsid_dict["location"]),
+                "{0}:{1}".format("Chr", rsid_dict["location"]),
                 rsid_dict["consequences"],
                 rsid_dict["alleles"]["majority"]["minor"]["allele"],
                 f'{rsid_dict["alleles"]["majority"]["minor"]["count"]} '
@@ -1102,10 +1106,13 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
                         1,
                     )
                 ),
-                f'{rsid_dict["control"]["majority"]["minor"]["count"]} '
+                control_majority["minor"]["count"]
+                if not control_errored
+                else "Error"
+                + " "
                 + str(
-                    100 * rsid_dict["control"]["majority"]["minor"]["freq"]
-                    if rsid_dict["control"]["majority"]["minor"]["freq"] is not None
+                    100 * control_majority["minor"]["freq"]
+                    if not control_errored
                     else 0
                 )
                 + "%",
@@ -1262,12 +1269,18 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
         csv_shortened_writer.writerow(shortened_header)
         for rsid in summary_snps.keys():
             rsid_dict = summary_snps[rsid]
+            control_errored = rsid_dict["control"]["gt"] == "Error"
+            control_majority = (
+                rsid_dict["control"]["majority"][gender]
+                if not control_errored
+                else "Error"
+            )
             allele_sum = 0
             for allele, allele_c in rsid_dict[gender]["alleles"]["counts"].items():
                 allele_sum += allele_c
             row = [
                 "/{0}".format(rsid),
-                "{0}:{1}".format(f"Chr{rsid_dict}", rsid_dict["location"]),
+                "{0}:{1}".format("Chr{0}", rsid_dict["location"]),
                 rsid_dict["consequences"],
                 rsid_dict[gender]["alleles"]["majority"]["minor"]["allele"],
                 f'{rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]} '
@@ -1285,11 +1298,13 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
                         1,
                     )
                 ),
-                f'{rsid_dict["control"]["majority"][gender]["minor"]["count"]} '
+                control_majority["minor"]["count"]
+                if not control_errored
+                else "Error"
+                + " "
                 + str(
-                    100 * rsid_dict["control"]["majority"][gender]["minor"]["freq"]
-                    if rsid_dict["control"]["majority"][gender]["minor"]["freq"]
-                    is not None
+                    100 * control_majority["minor"]["freq"]
+                    if not control_errored
                     else 0
                 )
                 + "%",
@@ -1485,12 +1500,18 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
         csv_shortened_writer.writerow(shortened_header)
         for rsid in summary_snps.keys():
             rsid_dict = summary_snps[rsid]
+            control_errored = rsid_dict["control"]["gt"] == "Error"
+            control_majority = (
+                rsid_dict["control"]["majority"][gender]
+                if not control_errored
+                else "Error"
+            )
             allele_sum = 0
             for allele, allele_c in rsid_dict[gender]["alleles"]["counts"].items():
                 allele_sum += allele_c
             row = [
                 "/{0}".format(rsid),
-                "{0}:{1}".format(f"Chr{rsid_dict}", rsid_dict["location"]),
+                "{0}:{1}".format("Chr{0}", rsid_dict["location"]),
                 rsid_dict["consequences"],
                 rsid_dict[gender]["alleles"]["majority"]["minor"]["allele"],
                 f'{rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]} '
@@ -1508,11 +1529,13 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
                         1,
                     )
                 ),
-                f'{rsid_dict["control"]["majority"][gender]["minor"]["count"]} '
+                control_majority["minor"]["count"]
+                if not control_errored
+                else "Error"
+                + " "
                 + str(
-                    100 * rsid_dict["control"]["majority"][gender]["minor"]["freq"]
-                    if rsid_dict["control"]["majority"][gender]["minor"]["freq"]
-                    is not None
+                    100 * control_majority["minor"]["freq"]
+                    if not control_errored
                     else 0
                 )
                 + "%",
@@ -1520,7 +1543,6 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
                 "",
             ]
             csv_shortened_writer.writerow(row)
-
 
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
