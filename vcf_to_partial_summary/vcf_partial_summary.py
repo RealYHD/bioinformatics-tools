@@ -1066,6 +1066,54 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
+
+    name_no_ext, ext = os.path.splitext(csv_out)
+    with open(name_no_ext + "_short" + ext, "w") as csv_writer_fd:
+        csv_shortened_writer = csv.writer(csv_writer_fd)
+        genotypes = next(iter(summary_snps.items()))[1]["genotypes"].values()
+        total_genotypes = 0
+        for gt in genotypes:
+            total_genotypes += gt
+        shortened_header = [
+            "Gene/SNP",
+            "Location",
+            "Position in Gene",
+            "MA",
+            "sA/H1N1 (n={0}) MAC (%)".format(total_genotypes),
+            "sA/H1N1 vs. GBR P-val",
+            "Adjusted P-val",
+        ]
+        csv_shortened_writer.writerow(shortened_header)
+        for rsid in summary_snps.keys():
+            rsid_dict = summary_snps[rsid]
+            allele_sum = 0
+            for allele, allele_c in rsid_dict["alleles"]["counts"].items():
+                allele_sum += allele_c
+            row = [
+                "/{0}".format(rsid),
+                "{0}:{1}".format(f"Chr{rsid_dict}", rsid_dict["location"]),
+                rsid_dict["consequences"],
+                rsid_dict["alleles"]["majority"]["minor"]["allele"],
+                f'{rsid_dict["alleles"]["majority"]["minor"]["count"]} '
+                "({0}%)".format(
+                    round(
+                        (rsid_dict["alleles"]["majority"]["minor"]["count"] * 100)
+                        / allele_sum,
+                        1,
+                    )
+                ),
+                f'{rsid_dict["control"]["majority"]["minor"]["count"]} '
+                + str(
+                    100 * rsid_dict["control"]["majority"]["minor"]["freq"]
+                    if rsid_dict["control"]["majority"]["minor"]["freq"] is not None
+                    else 0
+                )
+                + "%",
+                rsid_dict["alleles"]["pval"],
+                "",
+            ]
+            csv_shortened_writer.writerow(row)
+
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
         header = [
@@ -1187,15 +1235,72 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
 
 
 def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
+    gender = "male"
     print('Converting "{0}" to CSV formatted summary.'.format(summary_dict_loc))
     summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
-    with open(csv_out, "w", newline="") as csv_writer:
-        csv_writer = csv.writer(csv_writer)
-        header = [
+
+    name_no_ext, ext = os.path.splitext(csv_out)
+    with open(name_no_ext + "_short" + ext, "w") as csv_writer_fd:
+        csv_shortened_writer = csv.writer(csv_writer_fd)
+        genotypes = next(iter(summary_snps.items()))[1][gender]["genotypes"].values()
+        total_genotypes = 0
+        for gt in genotypes:
+            total_genotypes += gt
+        shortened_header = [
+            "Gene/SNP",
+            "Location",
+            "Position in Gene",
+            "MA",
+            "sA/H1N1 (n={0}) MAC (%)".format(total_genotypes),
+            "sA/H1N1 vs. GBR P-val",
+            "Adjusted P-val",
+        ]
+        csv_shortened_writer.writerow(shortened_header)
+        for rsid in summary_snps.keys():
+            rsid_dict = summary_snps[rsid]
+            allele_sum = 0
+            for allele, allele_c in rsid_dict[gender]["alleles"]["counts"].items():
+                allele_sum += allele_c
+            row = [
+                "/{0}".format(rsid),
+                "{0}:{1}".format(f"Chr{rsid_dict}", rsid_dict["location"]),
+                rsid_dict["consequences"],
+                rsid_dict[gender]["alleles"]["majority"]["minor"]["allele"],
+                f'{rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]} '
+                "({0}%)".format(
+                    round(
+                        (
+                            rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]
+                            if rsid_dict[gender]["alleles"]["majority"]["minor"][
+                                "count"
+                            ]
+                            is not None
+                            else 0 * 100
+                        )
+                        / allele_sum,
+                        1,
+                    )
+                ),
+                f'{rsid_dict["control"]["majority"][gender]["minor"]["count"]} '
+                + str(
+                    100 * rsid_dict["control"]["majority"][gender]["minor"]["freq"]
+                    if rsid_dict["control"]["majority"][gender]["minor"]["freq"]
+                    is not None
+                    else 0
+                )
+                + "%",
+                rsid_dict[gender]["alleles"]["pval"],
+                "",
+            ]
+            csv_shortened_writer.writerow(row)
+
+    with open(csv_out, "w", newline="") as csv_writer_fd:
+        csv_detailed_writer = csv.writer(csv_writer_fd)
+        detailed_header = [
             "Gene/SNP",
             "Location",
             "Consequence",
@@ -1203,7 +1308,7 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
             "Control Freq.",
             "P-val",
         ]
-        csv_writer.writerow(header)
+        csv_detailed_writer.writerow(detailed_header)
         for rsid in summary_snps.keys():
             rsid_dict = summary_snps[rsid]
             if rsid == "UNDEFINED":
@@ -1219,7 +1324,7 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
             print(
                 "Building summary section for {0} with only male samples.".format(rsid)
             )
-            csv_writer.writerow(
+            csv_detailed_writer.writerow(
                 [
                     "rs{0}".format(rsid),
                     "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
@@ -1277,7 +1382,7 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
                         )
                     elif i == len(gt_row_keys) - 1:
                         row[5] = rsid_dict["male"]["gt_pval"]
-                    csv_writer.writerow(row)
+                    csv_detailed_writer.writerow(row)
             else:
                 print(
                     f"Warning: Skipping {rsid} genotype conversions due to "
@@ -1349,16 +1454,74 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
                     "pval"
                 ]
                 for allele in ordered_alleles:
-                    csv_writer.writerow(allele_rows_dict[allele])
+                    csv_detailed_writer.writerow(allele_rows_dict[allele])
 
 
 def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
+    gender = "female"
     print('Converting "{0}" to CSV formatted summary.'.format(summary_dict_loc))
     summary_snps = {}
     summary_dict = {}
     with open(summary_dict_loc) as json_data:
         summary_dict = json.load(json_data)
         summary_snps = summary_dict["snps"]
+
+    name_no_ext, ext = os.path.splitext(csv_out)
+    with open(name_no_ext + "_short" + ext, "w") as csv_writer_fd:
+        csv_shortened_writer = csv.writer(csv_writer_fd)
+        genotypes = next(iter(summary_snps.items()))[1][gender]["genotypes"].values()
+        total_genotypes = 0
+        for gt in genotypes:
+            total_genotypes += gt
+        shortened_header = [
+            "Gene/SNP",
+            "Location",
+            "Position in Gene",
+            "MA",
+            "sA/H1N1 (n={0}) MAC (%)".format(total_genotypes),
+            "sA/H1N1 vs. GBR P-val",
+            "Adjusted P-val",
+        ]
+        csv_shortened_writer.writerow(shortened_header)
+        for rsid in summary_snps.keys():
+            rsid_dict = summary_snps[rsid]
+            allele_sum = 0
+            for allele, allele_c in rsid_dict[gender]["alleles"]["counts"].items():
+                allele_sum += allele_c
+            row = [
+                "/{0}".format(rsid),
+                "{0}:{1}".format(f"Chr{rsid_dict}", rsid_dict["location"]),
+                rsid_dict["consequences"],
+                rsid_dict[gender]["alleles"]["majority"]["minor"]["allele"],
+                f'{rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]} '
+                "({0}%)".format(
+                    round(
+                        (
+                            rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]
+                            if rsid_dict[gender]["alleles"]["majority"]["minor"][
+                                "count"
+                            ]
+                            is not None
+                            else 0 * 100
+                        )
+                        / allele_sum,
+                        1,
+                    )
+                ),
+                f'{rsid_dict["control"]["majority"][gender]["minor"]["count"]} '
+                + str(
+                    100 * rsid_dict["control"]["majority"][gender]["minor"]["freq"]
+                    if rsid_dict["control"]["majority"][gender]["minor"]["freq"]
+                    is not None
+                    else 0
+                )
+                + "%",
+                rsid_dict[gender]["alleles"]["pval"],
+                "",
+            ]
+            csv_shortened_writer.writerow(row)
+
+
     with open(csv_out, "w", newline="") as csv_writer:
         csv_writer = csv.writer(csv_writer)
         header = [
@@ -1399,12 +1562,12 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
             )
 
             total_gt = 0
-            for gt in rsid_dict["female"]["genotypes"].keys():
-                total_gt += rsid_dict["female"]["genotypes"][gt]
+            for gt in rsid_dict[gender]["genotypes"].keys():
+                total_gt += rsid_dict[gender]["genotypes"][gt]
 
             total_ctrl_gt = 0
-            for control_gt in rsid_dict["control"]["female"]["gt"].keys():
-                total_ctrl_gt += rsid_dict["control"]["female"]["gt"][control_gt]
+            for control_gt in rsid_dict["control"][gender]["gt"].keys():
+                total_ctrl_gt += rsid_dict["control"][gender]["gt"][control_gt]
 
             gt_rows_dict = {}
             if total_gt and total_ctrl_gt:
