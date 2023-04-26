@@ -1095,7 +1095,7 @@ def convert_to_csv_all(summary_dict_loc: str, csv_out: str):
                 allele_sum += allele_c
             row = [
                 "/{0}".format(rsid),
-                "{0}:{1}".format("Chr", rsid_dict["location"]),
+                "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
                 rsid_dict["consequences"],
                 rsid_dict["alleles"]["majority"]["minor"]["allele"],
                 f'{rsid_dict["alleles"]["majority"]["minor"]["count"]} '
@@ -1280,7 +1280,7 @@ def convert_to_csv_male(summary_dict_loc: str, csv_out: str):
                 allele_sum += allele_c
             row = [
                 "/{0}".format(rsid),
-                "{0}:{1}".format("Chr{0}", rsid_dict["location"]),
+                "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
                 rsid_dict["consequences"],
                 rsid_dict[gender]["alleles"]["majority"]["minor"]["allele"],
                 f'{rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]} '
@@ -1511,7 +1511,7 @@ def convert_to_csv_female(summary_dict_loc: str, csv_out: str):
                 allele_sum += allele_c
             row = [
                 "/{0}".format(rsid),
-                "{0}:{1}".format("Chr{0}", rsid_dict["location"]),
+                "Chr{0}:{1}".format(rsid_dict["chrom"], rsid_dict["location"]),
                 rsid_dict["consequences"],
                 rsid_dict[gender]["alleles"]["majority"]["minor"]["allele"],
                 f'{rsid_dict[gender]["alleles"]["majority"]["minor"]["count"]} '
